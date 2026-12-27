@@ -1,0 +1,318 @@
+@import 'tailwindcss';
+
+:root,
+[data-theme='xp'] {
+  --xp-blue-start: #245edc;
+  --xp-blue-end: #3f8cf3;
+  --xp-taskbar: #245edc;
+  --xp-window-title-start: #0a246a;
+  --xp-window-title-end: #a6caf0;
+  --xp-surface: #ece9d8;
+  --xp-text: #0f172a;
+  --xp-selection: rgba(0, 120, 215, 0.35);
+  --xp-desk-tint: rgba(30, 80, 160, 0.12);
+  --xp-desk-deep: #1c4aa3;
+}
+
+[data-theme='olive'] {
+  --xp-blue-start: #3d5a27;
+  --xp-blue-end: #6b8e3d;
+  --xp-taskbar: #4a6b2f;
+  --xp-window-title-start: #2f4a1c;
+  --xp-window-title-end: #a3c585;
+  --xp-surface: #e8eadf;
+  --xp-text: #1a1f14;
+  --xp-selection: rgba(80, 120, 40, 0.35);
+  --xp-desk-tint: rgba(60, 90, 30, 0.14);
+  --xp-desk-deep: #2d4a1a;
+}
+
+[data-theme='night'] {
+  --xp-blue-start: #1e1b4b;
+  --xp-blue-end: #312e81;
+  --xp-taskbar: #1e1b4b;
+  --xp-window-title-start: #0f172a;
+  --xp-window-title-end: #4338ca;
+  --xp-surface: #1e293b;
+  --xp-text: #e2e8f0;
+  --xp-selection: rgba(99, 102, 241, 0.4);
+  --xp-desk-tint: rgba(15, 23, 42, 0.45);
+  --xp-desk-deep: #0f172a;
+}
+
+[data-theme='paper'] {
+  --xp-blue-start: #78716c;
+  --xp-blue-end: #a8a29e;
+  --xp-taskbar: #57534e;
+  --xp-window-title-start: #44403c;
+  --xp-window-title-end: #d6d3d1;
+  --xp-surface: #faf8f3;
+  --xp-text: #292524;
+  --xp-selection: rgba(120, 113, 108, 0.35);
+  --xp-desk-tint: rgba(120, 100, 80, 0.08);
+  --xp-desk-deep: #57534e;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  font-family: 'Tahoma', 'MS Sans Serif', system-ui, sans-serif;
+  background: #000;
+  color: var(--xp-text);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.desktop-no-select {
+  user-select: none;
+}
+
+/* Frutiger Aero — мини-игры: глянец, небо/аква, мягкие тени */
+.aero-minigame-wrap {
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(210, 240, 255, 0.82) 42%,
+    rgba(160, 215, 245, 0.72) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 6px 20px rgba(0, 90, 140, 0.14);
+}
+
+.aero-glass-inset {
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(185, 225, 245, 0.35) 100%);
+  box-shadow: inset 0 2px 12px rgba(0, 100, 150, 0.08);
+}
+
+.aero-btn {
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  color: #0a4a6e;
+  font-weight: 600;
+  background: linear-gradient(180deg, #ffffff 0%, #d4f0ff 48%, #9fd8f5 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 3px 10px rgba(0, 100, 160, 0.22);
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.aero-btn:hover:not(:disabled) {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 5px 16px rgba(0, 120, 180, 0.28);
+  transform: translateY(-1px);
+}
+
+.aero-btn:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 80, 120, 0.15),
+    0 1px 4px rgba(0, 100, 160, 0.2);
+}
+
+.aero-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.aero-playfield {
+  border-radius: 14px;
+  border: 1px solid rgba(120, 190, 230, 0.65);
+  background: linear-gradient(165deg, #f2fbff 0%, #c8e8fa 38%, #9dd4ef 100%);
+  box-shadow:
+    inset 0 2px 16px rgba(255, 255, 255, 0.65),
+    inset 0 -3px 12px rgba(0, 100, 150, 0.12);
+}
+
+.aero-target {
+  border-radius: 9999px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  background: radial-gradient(circle at 30% 28%, #fff5f7 0%, #ff8fa8 38%, #e6397a 72%, #b01e4a 100%);
+  box-shadow:
+    inset 0 2px 6px rgba(255, 255, 255, 0.55),
+    0 4px 14px rgba(200, 40, 90, 0.45);
+}
+
+.aero-hud-pill {
+  border-radius: 9999px;
+  padding: 0.2rem 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(200, 235, 255, 0.85) 100%);
+  box-shadow: 0 2px 8px rgba(0, 90, 140, 0.12);
+}
+
+.aero-score-bar {
+  border-top: 1px solid rgba(255, 255, 255, 0.45);
+  background: linear-gradient(180deg, rgba(230, 248, 255, 0.92) 0%, rgba(190, 228, 250, 0.88) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.aero-reaction-wait {
+  border-radius: 14px;
+  border: 2px solid rgba(140, 180, 210, 0.85);
+  color: #3d5a73;
+  background: linear-gradient(165deg, #e8f2f9 0%, #b8d4e8 45%, #8fb8d4 100%);
+  box-shadow:
+    inset 0 2px 10px rgba(255, 255, 255, 0.5),
+    inset 0 -2px 8px rgba(0, 60, 100, 0.1);
+}
+
+.aero-reaction-go {
+  border-radius: 14px;
+  border: 2px solid rgba(80, 200, 130, 0.95);
+  color: #064e2c;
+  background: linear-gradient(165deg, #d8ffe8 0%, #6ee7a8 42%, #2ecc71 100%);
+  box-shadow:
+    inset 0 2px 12px rgba(255, 255, 255, 0.55),
+    0 0 24px rgba(46, 204, 113, 0.45);
+}
+
+.aero-memo-back {
+  border-radius: 10px;
+  border: 1px solid rgba(100, 160, 200, 0.55);
+  color: #3a6a8a;
+  background: linear-gradient(155deg, #e2f4ff 0%, #9fd0f0 55%, #6ab8e0 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -3px 6px rgba(0, 80, 130, 0.12),
+    0 3px 8px rgba(0, 100, 150, 0.15);
+}
+
+.aero-memo-open {
+  border-radius: 10px;
+  border: 1px solid rgba(0, 120, 200, 0.55);
+  color: #0a246a;
+  background: linear-gradient(180deg, #ffffff 0%, #e8f6ff 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 2px 8px rgba(0, 80, 160, 0.12);
+}
+
+.aero-memo-done {
+  border-radius: 10px;
+  border: 1px solid rgba(60, 200, 140, 0.65);
+  color: #14532d;
+  background: linear-gradient(165deg, #e8fff0 0%, #a7f3c8 50%, #6ee7b7 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.55),
+    0 2px 8px rgba(34, 197, 94, 0.2);
+}
+
+.aero-hub-shell {
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.97) 0%,
+    rgba(215, 242, 255, 0.88) 50%,
+    rgba(175, 220, 250, 0.78) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 8px 28px rgba(0, 80, 130, 0.12);
+}
+
+.aero-hub-tab {
+  border-radius: 10px 10px 0 0;
+  border: 1px solid transparent;
+  border-bottom: none;
+  transition:
+    background 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.aero-hub-tab-active {
+  border-color: rgba(120, 190, 230, 0.85);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(220, 245, 255, 0.95) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 -2px 10px rgba(0, 100, 160, 0.1);
+  color: #0a246a;
+}
+
+.aero-hub-tab-idle {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0%, rgba(180, 215, 240, 0.45) 100%);
+  color: #4a6b82;
+}
+
+.aero-mine-hidden {
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  color: transparent;
+  background: linear-gradient(165deg, #e8f6ff 0%, #8ec5e8 55%, #5aa8d4 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -2px 4px rgba(0, 70, 120, 0.2),
+    0 2px 4px rgba(0, 80, 130, 0.18);
+}
+
+.aero-mine-safe {
+  border-radius: 4px;
+  border: 1px solid rgba(200, 230, 250, 0.9);
+  color: #0a246a;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(220, 240, 252, 0.9) 100%);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.8);
+}
+
+.aero-mine-boom {
+  border-radius: 4px;
+  border: 1px solid rgba(255, 180, 180, 0.9);
+  color: #fff;
+  background: radial-gradient(circle at 30% 25%, #ffb4b4 0%, #e11d48 55%, #9f1239 100%);
+  box-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.35);
+}
+
+.aero-snake-board {
+  border-radius: 12px;
+  border: 1px solid rgba(100, 180, 220, 0.55);
+  padding: 4px;
+  background: linear-gradient(145deg, #d4f1ff 0%, #9dd8f0 50%, #6ec0e0 100%);
+  box-shadow:
+    inset 0 2px 12px rgba(255, 255, 255, 0.45),
+    0 4px 16px rgba(0, 100, 150, 0.15);
+}
+
+.aero-snake-cell {
+  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.25) 0%, rgba(255, 255, 255, 0.05) 100%);
+}
+
+.aero-snake-food {
+  border-radius: 3px;
+  background: radial-gradient(circle at 35% 30%, #fff9c4 0%, #fbbf24 45%, #d97706 100%);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.5);
+}
+
+.aero-snake-body {
+  border-radius: 3px;
+  background: linear-gradient(145deg, #86efac 0%, #22c55e 55%, #15803d 100%);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.45),
+    0 1px 3px rgba(21, 128, 61, 0.35);
+}
+
+.aero-snake-head {
+  border-radius: 3px;
+  background: linear-gradient(145deg, #d9f99d 0%, #84cc16 45%, #4d7c0f 100%);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.55),
+    0 0 10px rgba(132, 204, 22, 0.55);
+}

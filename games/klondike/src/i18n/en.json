@@ -1,0 +1,103 @@
+{
+  "game_title_word_solitaire": "Word Solitaire: Category Aces",
+  "game_title_word_klondike": "Klondike",
+  "common": {
+    "close": "Close"
+  },
+  "controls": {
+    "how_to_play": "How to play",
+    "rules": "Rules",
+    "new_game": "New game",
+    "restart": "Restart",
+    "undo": "Undo",
+    "hint": "Hint",
+    "language_switch": "Language",
+    "language_ru": "Russian",
+    "language_en": "English",
+    "dev_auto_win": "Dev: auto win"
+  },
+  "win": {
+    "words_category_aces": "Victory! All categories are completed and cleared from the board.",
+    "words_default": "Victory! All words are on foundations.",
+    "klondike": "Victory! All suits are built up to kings."
+  },
+  "board": {
+    "top_row": "Deck and foundation",
+    "deck": "Deck",
+    "waste": "Waste",
+    "foundation": "Foundation",
+    "columns": "Columns",
+    "words": {
+      "deck_draw": "Deck - draw a card",
+      "waste_anchor": "Waste anchor category"
+    },
+    "klondike": {
+      "foundation_by_suit": "Foundation by suits"
+    }
+  },
+  "card": {
+    "category_ace": "Category ace",
+    "tags": "Tags"
+  },
+  "categories": {
+    "nature": "Nature",
+    "tech": "Tech",
+    "people": "People",
+    "food": "Food"
+  },
+  "rules": {
+    "words": {
+      "goal": {
+        "title": "Goal",
+        "text": "Move all word cards through category-ace foundations and clear all stacks from the board."
+      },
+      "field": {
+        "title": "Board",
+        "stock": "Deck: click to draw into waste; when deck is empty, waste cycles back.",
+        "waste": "Waste: only the top card can be moved.",
+        "tableau": "7 columns: face-down cards open when cards above are moved away.",
+        "foundation": "4 foundations: only category aces can start an empty foundation; then place words of the same category."
+      },
+      "matching": {
+        "title": "Matching Rules",
+        "text": "In this build, cards are grouped by categories. A completed category stack disappears, and the foundation slot becomes free again.",
+        "note": "A tableau chain must stay valid from top to bottom while dragging."
+      },
+      "empty_column": {
+        "title": "Empty Column",
+        "text": "Any valid open stack can be moved to an empty column."
+      },
+      "controls": {
+        "title": "Controls",
+        "drag": "Drag cards with mouse or touch and drop on a valid column or foundation.",
+        "undo": "Undo reverts one move.",
+        "hint": "Hint first searches for moves; deck draw is suggested only if moves are unavailable.",
+        "restart": "Restart starts a new deal."
+      }
+    },
+    "klondike": {
+      "goal": {
+        "title": "Goal",
+        "text": "Move all 52 cards to foundations by suit from ace to king."
+      },
+      "field": {
+        "title": "Board",
+        "stock": "Deck: click to draw into waste; when deck is empty, waste cycles back.",
+        "waste": "Waste: only the top card can be moved.",
+        "tableau": "7 columns: descending ranks with alternating colors.",
+        "foundation": "4 suit foundations: each starts with ace and ends with king."
+      },
+      "empty_column": {
+        "title": "Empty Column",
+        "text": "Only a king (or a stack starting with a king) can be moved to an empty column."
+      },
+      "controls": {
+        "title": "Controls",
+        "drag": "Drag cards with mouse or touch and drop on a valid column or foundation.",
+        "undo": "Undo reverts one move.",
+        "hint": "Hint makes a useful move for you, or draws a card if there is none.",
+        "restart": "Restart starts a new deal."
+      }
+    }
+  }
+}

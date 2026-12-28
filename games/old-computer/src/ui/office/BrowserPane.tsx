@@ -10,16 +10,11 @@ function fillOfficeTpl(template: string, vars: Record<string, string | number>) 
 type BreadKind = 0 | 1 | 2 | 3
 
 function IqQuiz() {
-  const { dict, locale } = useI18n()
+  const { dict } = useI18n()
   const o = dict.office
   const qs = o.browserIqQuestions
   const [step, setStep] = useState(0)
   const [score, setScore] = useState(0)
-
-  useEffect(() => {
-    setStep(0)
-    setScore(0)
-  }, [locale])
 
   const cur = qs[step]
   if (step >= qs.length) {
@@ -49,17 +44,12 @@ function IqQuiz() {
 }
 
 function BreadQuiz() {
-  const { dict, locale } = useI18n()
+  const { dict } = useI18n()
   const o = dict.office
   const qs = o.browserBreadQuestions
   const outcomes = o.browserBreadOutcomes
   const [step, setStep] = useState(0)
   const [scores, setScores] = useState(() => [0, 0, 0, 0])
-
-  useEffect(() => {
-    setStep(0)
-    setScores([0, 0, 0, 0])
-  }, [locale])
 
   if (step >= qs.length) {
     const max = Math.max(...scores)
@@ -104,8 +94,12 @@ function BreadQuiz() {
 }
 
 function renderPageBody(page: FakePage) {
-  if (page.kind === 'iq') return <IqQuiz />
-  if (page.kind === 'bread') return <BreadQuiz />
+  // `key` со страницей: смена языка начинает тест заново
+  if (page.kind === 'iq') return <IqQuiz key={page.title} />
+  if (page.kind === 'bread') return <BreadQuiz key={page.title} />
+  if (page.kind === 'directory') {
+    return <pre className="whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-slate-800">{page.body}</pre>
+  }
   return <p className="leading-relaxed text-slate-700">{page.body}</p>
 }
 
@@ -116,6 +110,11 @@ export const BrowserPane = memo(function BrowserPane() {
   const [addr, setAddr] = useState(pages[0].url)
   const [pageIdx, setPageIdx] = useState(0)
   const page = pages[pageIdx]
+
+  const readingDirectory = internetOn && page.kind === 'directory'
+  useEffect(() => {
+    if (readingDirectory) useGameStore.getState().markClue('directory_read')
+  }, [readingDirectory])
 
   const go = useCallback(() => {
     const i = pages.findIndex((p) => p.url === addr.trim())

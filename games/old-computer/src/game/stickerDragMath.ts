@@ -1,6 +1,6 @@
 /** Доля рабочей области стола для позиции стикера (проценты). */
 export const STICKER_X_BOUNDS = { min: 4, max: 88 } as const
-export const STICKER_Y_BOUNDS = { min: 4, max: 82 } as const
+export const STICKER_Y_BOUNDS = { min: 4, max: 90 } as const
 
 export function clampStickerPct(xPct: number, yPct: number): { xPct: number; yPct: number } {
   return {

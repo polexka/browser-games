@@ -11,14 +11,14 @@ import {
 } from 'react'
 import {
   clampDesktopIconPosition,
+  COMPACT_ICON_BOX,
   DESKTOP_ICON_BOX,
-  desktopHudReserveRects,
-  desktopTopHudReserveForViewport,
-  isDesktopIconPlacementValid,
-  placeNextDesktopIcon,
+  isCompactDesktop,
+  layoutDesktopIcons,
+  type IconPositions,
 } from '../game/desktopLayout'
-import { placeStickers } from '../game/stickerPlacement'
-import { useGameStore, isFileVisibleOnDesktop } from '../store/useGameStore'
+import { placeStickers, stickerRects } from '../game/stickerPlacement'
+import { isCalm, useGameStore, isFileVisibleOnDesktop } from '../store/useGameStore'
 import { DesktopIcon } from './Icon'
 import { DesktopContextMenu } from './DesktopContextMenu'
 import { playUiClick } from '../features/audio/audioEngine'
@@ -39,10 +39,17 @@ export const Desktop = memo(function Desktop({
   const [selected, setSelected] = useState<string | null>(null)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
   const [draggingId, setDraggingId] = useState<string | null>(null)
-  const [dragTick, setDragTick] = useState(0)
+  const calm = useGameStore(isCalm)
 
   const viewportRef = useRef<HTMLDivElement>(null)
-  const stableIconPositions = useRef(new Map<string, { left: number; top: number }>())
+  const [layout, setLayout] = useState<{ key: string; size: string; mode: string; positions: IconPositions }>({
+    key: '',
+    size: '',
+    mode: '',
+    positions: {},
+  })
+  /** Ярлык, который игрок только что отпустил */
+  const [movedId, setMovedId] = useState<string | null>(null)
   const [vpSize, setVpSize] = useState({ w: 800, h: 600, measured: false })
   const dragRef = useRef<{
     id: string
@@ -72,88 +79,54 @@ export const Desktop = memo(function Desktop({
     return () => ro.disconnect()
   }, [])
 
-  const positions = useMemo(() => {
-    const seen = new Set(visible.map((f) => f.id))
-    const saved = stableIconPositions.current
-    for (const id of [...saved.keys()]) {
-      if (!seen.has(id)) saved.delete(id)
-    }
+  const compact = isCompactDesktop(vpSize.w)
+  const iconBox = compact ? COMPACT_ICON_BOX : DESKTOP_ICON_BOX
 
-    const { w: bw, h: bh } = DESKTOP_ICON_BOX
-    const iconRect = (p: { left: number; top: number }) =>
-      ({ l: p.left, t: p.top, w: bw, h: bh }) as const
-
-    const occupied = [
-      ...desktopHudReserveRects(vpSize.w, vpSize.h, desktopTopHudReserveForViewport(vpSize.w, vpSize.h)),
-    ]
-
-    // Во время перетаскивания не перераскладываем сохранённые позиции.
-    // Иначе соседние ярлыки будут «убегать» при каждом движении курсора.
-    if (draggingId) {
-      for (const f of visible) {
-        const existing = saved.get(f.id)
-        if (existing) {
-          occupied.push(iconRect(existing))
-          continue
-        }
-        const p = placeNextDesktopIcon(f.id, occupied, vpSize.w, vpSize.h)
-        saved.set(f.id, p)
-        occupied.push(iconRect(p))
-      }
-      return visible.map((f) => saved.get(f.id)!)
-    }
-
-    // Стабильный порядок и проверка пересечений со всеми остальными ярлыками: иначе сохранённая
-    // позиция раннего в списке файла может пересекаться с «ещё не учтённым» следующим.
-    const sorted = [...visible].sort((a, b) => a.id.localeCompare(b.id))
-    for (let i = 0; i < sorted.length; i++) {
-      const f = sorted[i]
-      let p = saved.get(f.id)
-      const laterSaved = []
-      for (let j = i + 1; j < sorted.length; j++) {
-        const pj = saved.get(sorted[j].id)
-        if (pj) laterSaved.push(iconRect(pj))
-      }
-      const blocking = [...occupied, ...laterSaved]
-      if (!p || !isDesktopIconPlacementValid(p.left, p.top, blocking, vpSize.w, vpSize.h)) {
-        p = placeNextDesktopIcon(f.id, blocking, vpSize.w, vpSize.h)
-        saved.set(f.id, p)
-      }
-      occupied.push(iconRect(p))
-    }
-
-    return visible.map((f) => saved.get(f.id)!)
-  }, [visible, vpSize.w, vpSize.h, draggingId, dragTick])
-
-  const posById = useMemo(() => {
-    const m = new Map<string, { left: number; top: number }>()
-    visible.forEach((f, i) => {
-      const p = positions[i]
-      if (p) m.set(f.id, p)
+  // Раскладка меняется, только когда меняется состав ярлыков, размер стола или режим.
+  // Во время перетаскивания стоящие ярлыки не трогаем: иначе они «убегают» от курсора.
+  const size = `${vpSize.w}x${vpSize.h}`
+  const mode = `${compact ? 'compact' : 'wide'}-${calm ? 'calm' : 'live'}`
+  const layoutKey = `${size}|${mode}|${movedId ?? ''}|${visible.map((f) => f.id).join()}`
+  if (vpSize.measured && !draggingId && layout.key !== layoutKey) {
+    setLayout({
+      key: layoutKey,
+      size,
+      mode,
+      positions: layoutDesktopIcons({
+        ids: visible.map((f) => f.id),
+        prev: layout.mode === mode ? layout.positions : {},
+        vw: vpSize.w,
+        vh: vpSize.h,
+        grid: compact || calm,
+        stickers: stickerRects(useGameStore.getState().stickers, vpSize.w, vpSize.h),
+        recheckStickers: layout.size !== size,
+        movedId,
+      }),
     })
-    return m
-  }, [visible, positions])
+  }
+  const positions = layout.positions
 
   // Один раз за загрузку: новые стикеры раскладываются по свободным местам, когда известны размер стола и иконки
   const stickersPlaced = useRef(false)
   useLayoutEffect(() => {
-    if (!vpSize.measured || stickersPlaced.current) return
+    if (!layout.key || stickersPlaced.current) return
     stickersPlaced.current = true
     const { stickers, setStickers } = useGameStore.getState()
     if (!stickers.some((s) => s.unplaced)) return
-    const icons = visible.map((f, i) => ({ id: f.id, ...positions[i] }))
+    const icons = visible.map((f) => ({ id: f.id, ...positions[f.id] }))
     setStickers(placeStickers(stickers, icons, vpSize.w, vpSize.h))
-  }, [positions, visible, vpSize])
+  }, [layout.key, positions, visible, vpSize])
 
   const onIconPointerDown = useCallback(
     (id: string, e: ReactPointerEvent<HTMLButtonElement>) => {
       if (e.pointerType !== 'touch' && e.button !== 0) return
-      const start = posById.get(id) ?? stableIconPositions.current.get(id)
+      const start = positions[id]
       if (!start) return
       setSelected(id)
       setStartMenuOpen(false)
       setContextMenu(null)
       setDraggingId(id)
+      setMovedId(null)
       dragRef.current = {
         id,
         pointerId: e.pointerId,
@@ -167,7 +140,7 @@ export const Desktop = memo(function Desktop({
         e.currentTarget.setPointerCapture(e.pointerId)
       }
     },
-    [posById, setStartMenuOpen],
+    [positions, setStartMenuOpen],
   )
 
   const onIconPointerMove = useCallback(
@@ -183,12 +156,11 @@ export const Desktop = memo(function Desktop({
         drag.startTop + dy,
         vpSize.w,
         vpSize.h,
-        DESKTOP_ICON_BOX,
+        iconBox,
       )
-      stableIconPositions.current.set(id, next)
-      setDragTick((v) => v + 1)
+      setLayout((l) => ({ ...l, positions: { ...l.positions, [id]: next } }))
     },
-    [vpSize.h, vpSize.w],
+    [iconBox, vpSize.h, vpSize.w],
   )
 
   const finishDragByPointerId = useCallback((pointerId: number) => {
@@ -196,6 +168,7 @@ export const Desktop = memo(function Desktop({
     if (!drag || drag.pointerId !== pointerId) return false
     dragRef.current = null
     setDraggingId(null)
+    if (drag.moved) setMovedId(drag.id)
     return true
   }, [])
 
@@ -225,10 +198,9 @@ export const Desktop = memo(function Desktop({
         drag.startTop + dy,
         vpSize.w,
         vpSize.h,
-        DESKTOP_ICON_BOX,
+        iconBox,
       )
-      stableIconPositions.current.set(drag.id, next)
-      setDragTick((v) => v + 1)
+      setLayout((l) => ({ ...l, positions: { ...l.positions, [drag.id]: next } }))
     }
 
     const onWindowPointerEnd = (e: PointerEvent) => {
@@ -243,8 +215,7 @@ export const Desktop = memo(function Desktop({
       window.removeEventListener('pointerup', onWindowPointerEnd)
       window.removeEventListener('pointercancel', onWindowPointerEnd)
     }
-  }, [finishDragByPointerId, vpSize.h, vpSize.w])
-
+  }, [finishDragByPointerId, iconBox, vpSize.h, vpSize.w])
 
   const onOpen = useCallback(
     (id: string) => {
@@ -279,16 +250,24 @@ export const Desktop = memo(function Desktop({
       }}
     >
       {visible.map((file, index) => {
-        const pos = posById.get(file.id) ?? { left: 12, top: 12 + index * 88 }
-        const wobbleX = Math.sin(driftPhase + index * 0.7) * (2 + index * 0.15)
-        const wobbleY = Math.cos(driftPhase * 0.9 + index) * (1.6 + index * 0.12)
+        const pos = positions[file.id]
+        if (!pos) return null
+        // После синхронизации ярлыки больше не дрожат; на телефоне между ними мало места
+        const wobble = calm ? 0 : compact ? 0.2 : 1
+        const wobbleX = wobble * Math.sin(driftPhase + index * 0.7) * (2 + index * 0.15)
+        const wobbleY = wobble * Math.cos(driftPhase * 0.9 + index) * (1.6 + index * 0.12)
         // Ниже на столе — выше в стеке: в перекрытиях проще попасть по «нижней» иконке
         const stackZ = Math.min(40_000, Math.round(pos.top) * 4 + Math.round(pos.left / 64))
         const isSel = selected === file.id
         return (
           <div
             key={file.id}
-            className="pointer-events-auto absolute"
+            data-icon-id={file.id}
+            className={`pointer-events-auto absolute ${
+              calm && !draggingId
+                ? 'transition-[left,top] duration-[1800ms] ease-in-out motion-reduce:transition-none'
+                : ''
+            }`}
             style={{
               left: pos.left,
               top: pos.top,
@@ -297,6 +276,7 @@ export const Desktop = memo(function Desktop({
           >
             <DesktopIcon
               file={file}
+              compact={compact}
               selected={selected === file.id}
               drift={{ x: wobbleX, y: wobbleY }}
               pulseHint={iconPulseHint(file.id)}

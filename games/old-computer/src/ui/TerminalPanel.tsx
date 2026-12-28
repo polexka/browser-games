@@ -2,7 +2,7 @@ import { memo, useCallback, useRef, useState } from 'react'
 import { displayFileName, type UiLocale } from '../i18n/desktopLocale'
 import { playDeny, playTerminalReturn } from '../features/audio/audioEngine'
 import { useI18n } from '../i18n/useI18n'
-import { useGameStore, isFileAccessible } from '../store/useGameStore'
+import { isCalm, useGameStore, isFileAccessible } from '../store/useGameStore'
 import { tryTerminalEaster } from '../features/easter/terminalEaster'
 
 function tpl(s: string, vars: Record<string, string>): string {
@@ -102,9 +102,10 @@ export const TerminalPanel = memo(function TerminalPanel() {
           append(t.syncUsage)
           return
         }
+        const already = isCalm(st)
         const ok = st.completeSyncCode(arg)
         if (!ok) playDeny(st.soundEnabled)
-        append(ok ? t.syncOk : t.syncFail)
+        append(!ok ? t.syncFail : already ? t.syncAlready : t.syncOk)
         return
       }
 

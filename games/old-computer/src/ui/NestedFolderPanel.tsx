@@ -31,6 +31,7 @@ export const NestedFolderPanel = memo(function NestedFolderPanel({ file }: Props
       return
     }
     setPreview(node)
+    if (node.id === 'deep-prize') useGameStore.getState().setFlag('deep_prize_seen', true)
   }, [])
 
   const breadcrumb = useMemo(() => {

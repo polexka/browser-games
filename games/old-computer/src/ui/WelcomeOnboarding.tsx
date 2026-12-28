@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { isCompactDesktop } from '../game/desktopLayout'
 import { useI18n } from '../i18n/useI18n'
 import { useGameStore } from '../store/useGameStore'
 
@@ -13,7 +14,7 @@ export const WelcomeOnboarding = memo(function WelcomeOnboarding() {
 
   const onOk = () => {
     setFlag('welcome_modal_seen', true)
-    setQuestLogExpanded(true)
+    setQuestLogExpanded(!isCompactDesktop(window.innerWidth))
   }
 
   return (

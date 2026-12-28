@@ -50,6 +50,8 @@ export interface FileEntity {
   name: string
   type: FileType
   content: string
+  /** Пока флаг не поднят, вместо `content` показывается этот текст */
+  contentUntil?: { flag: string; content: string }
   /** Если `true` — текст будет отображаться «битым», но тип/иконка файла не меняются */
   corruptText?: boolean
   /** Icon appears only after this key is present in `unlockedFiles` */

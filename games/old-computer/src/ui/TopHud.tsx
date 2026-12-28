@@ -67,7 +67,7 @@ export const TopHud = memo(function TopHud({
   return (
     <>
       <div
-        className="pointer-events-auto absolute right-2 top-2 flex flex-row flex-wrap justify-end gap-2 text-[11px] max-[720px]:max-w-[min(176px,calc(100vw-12px))] max-[720px]:flex-col max-[720px]:flex-nowrap max-[720px]:items-end max-[720px]:gap-1 max-[720px]:text-[10px]"
+        className="pointer-events-auto absolute right-2 top-2 flex flex-row flex-wrap justify-end gap-2 text-[11px] max-[719px]:flex-nowrap max-[719px]:gap-1 max-[719px]:whitespace-nowrap max-[719px]:text-[10px]"
         style={{ zIndex: TOP_HUD_Z }}
       >
         {paused ? (

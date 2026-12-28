@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '../i18n/useI18n'
 import { useGameStore } from '../store/useGameStore'
 
@@ -43,15 +43,11 @@ export const PagerPanel = memo(function PagerPanel() {
 
   const cur = buddies.find((b) => b.id === active)!
 
-  useLayoutEffect(() => {
-    if (cur.locked) return
-    setChats((prev) => {
-      const ch = prev[active]
-      if (ch.lines.length > 0) return prev
-      const opener = dict.pager.dialogByBuddy[active].nodes.start.text
-      return { ...prev, [active]: { lines: [`them:${opener}`], node: 'start' } }
-    })
-  }, [active, cur.locked, dict.pager.dialogByBuddy])
+  // Собеседник здоровается первым, как только контакт открыт
+  if (!cur.locked && chats[active].lines.length === 0) {
+    const opener = dict.pager.dialogByBuddy[active].nodes.start.text
+    setChats((prev) => ({ ...prev, [active]: { lines: [`them:${opener}`], node: 'start' } }))
+  }
 
   const graph = dict.pager.dialogByBuddy[active].nodes
   const nodeId = chats[active].node

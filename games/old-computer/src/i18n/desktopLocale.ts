@@ -1,5 +1,5 @@
 import type { FileEntity, NestedFolderNode } from '../entities/FileEntity'
-import { FILE_CONTENT_EN } from './locales/fileContentEn'
+import { FILE_CONTENT_EN, FILE_CONTENT_UNTIL_EN } from './locales/fileContentEn'
 import { FILE_NAME_EN } from './locales/fileNameEn'
 import { FILE_NAME_RU } from './locales/fileNameRu'
 import { NESTED_NODE_EN } from './locales/nestedLocaleEn'
@@ -22,7 +22,14 @@ export function displayFileName(file: FileEntity, locale: UiLocale): string {
 }
 
 /** Текст внутри окон «блокнотного» типа и описания папок. */
-export function localizedFileContent(file: FileEntity, locale: UiLocale): string {
+export function localizedFileContent(
+  file: FileEntity,
+  locale: UiLocale,
+  flags: Record<string, boolean> = {},
+): string {
+  if (file.contentUntil && !flags[file.contentUntil.flag]) {
+    return (locale === 'en' && FILE_CONTENT_UNTIL_EN[file.id]) || file.contentUntil.content
+  }
   if (locale !== 'en') return file.content
   return FILE_CONTENT_EN[file.id] ?? file.content
 }

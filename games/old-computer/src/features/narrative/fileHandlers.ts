@@ -9,6 +9,7 @@ export type OpenContext = Pick<
   | 'triggerGlitch'
   | 'setFlag'
   | 'getFlag'
+  | 'markClue'
   | 'systemState'
   | 'scheduleDelayedUnlock'
 >
@@ -50,21 +51,19 @@ export function handleFileOpen(file: FileEntity, ctx: OpenContext): void {
       }
       break
     case 'waveform':
-      if (!ctx.getFlag('quest_hint_digit')) {
-        ctx.setFlag('quest_hint_digit', true)
+      if (!ctx.getFlag('waveform_seen')) {
+        ctx.setFlag('waveform_seen', true)
         ctx.triggerGlitch('flicker')
       }
+      // Пока горят огоньки, плёнка засвечена и считать нечего
+      if (ctx.getFlag('lights_solved')) ctx.markClue('waveform_read')
       break
     case 'neighbors':
-      if (!ctx.getFlag('quest_hint_koi')) {
-        ctx.setFlag('quest_hint_koi', true)
-        ctx.triggerGlitch('flicker')
-      }
+      if (!ctx.getFlag('neighbors_read')) ctx.triggerGlitch('flicker')
+      ctx.markClue('neighbors_read')
       break
     case 'fragment':
-      if (!ctx.getFlag('quest_hint_hex')) {
-        ctx.setFlag('quest_hint_hex', true)
-      }
+      ctx.markClue('fragment_read')
       ctx.unlockFile('memory_log')
       ctx.triggerGlitch('cursor_lag')
       ctx.triggerGlitch('text_corruption')
@@ -137,7 +136,8 @@ export function handleFileOpen(file: FileEntity, ctx: OpenContext): void {
       break
     case 'finale':
       ctx.setFlag('saw_finale', true)
-      ctx.triggerGlitch('flicker')
+      // Сохранения, где код введён до появления сцены финала: показываем её здесь
+      if (!ctx.getFlag('closing_seen')) ctx.setFlag('closing_pending', true)
       break
     case 'delayed_mail':
     case 'deep_scan':
@@ -146,6 +146,7 @@ export function handleFileOpen(file: FileEntity, ctx: OpenContext): void {
       ctx.triggerGlitch('flicker')
       break
     case 'lost_memo':
+      ctx.markClue('memo_read')
       ctx.triggerGlitch('fake_popup')
       break
     case 'lights_reward':

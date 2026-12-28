@@ -3,9 +3,9 @@ import { motion, useDragControls } from 'framer-motion'
 import type { FileEntity } from '../entities/FileEntity'
 import type { WindowEntity } from '../entities/WindowEntity'
 import { useI18n } from '../i18n/useI18n'
-import { useGameStore } from '../store/useGameStore'
+import { isCalm, useGameStore } from '../store/useGameStore'
 import { displayFileName, localizedFileContent } from '../i18n/desktopLocale'
-import { corruptText } from '../utils/textCorruption'
+import { corruptFileText } from '../utils/textCorruption'
 import { TerminalPanel } from './TerminalPanel'
 import { FolderPanel } from './FolderPanel'
 import { LightsPuzzle } from './LightsPuzzle'
@@ -25,11 +25,31 @@ import { GamesHubPanel } from './GamesHubPanel'
 import { MusicPanel } from './MusicPanel'
 import { WirePuzzlePanel } from './WirePuzzlePanel'
 
+/** Таблицы и рисунок плёнки: в пропорциональном шрифте они разъезжаются */
+const MONO_FILE_IDS = new Set(['waveform', 'neighbors', 'fragment', 'lost_memo'])
+
+function FinaleReplay() {
+  const { dict } = useI18n()
+  const setFlag = useGameStore((s) => s.setFlag)
+  const seen = useGameStore((s) => Boolean(s.flags.closing_seen))
+  if (!seen) return null
+  return (
+    <button
+      type="button"
+      className="mt-4 rounded border border-[#0a246a]/35 bg-gradient-to-b from-white to-slate-100 px-3 py-1.5 text-[11px]"
+      onClick={() => setFlag('closing_pending', true)}
+    >
+      {dict.closing.replay}
+    </button>
+  )
+}
+
 function FileBody({
   file,
   glitchCorrupt,
   phase,
   lightsSolved,
+  calm,
   windowId,
   locale,
   imageStubLabel,
@@ -38,12 +58,16 @@ function FileBody({
   glitchCorrupt: boolean
   phase: number
   lightsSolved: boolean
+  calm: boolean
   windowId: string
   locale: 'ru' | 'en'
   imageStubLabel: string
 }) {
+  const flags = useGameStore((s) => s.flags)
+  // День закончен — тексты читаются как есть
   const shouldCorrupt =
-    file.type === 'corrupted' || Boolean(file.corruptText) || Boolean(glitchCorrupt)
+    !calm &&
+    (file.type === 'corrupted' || Boolean(file.corruptText) || Boolean(glitchCorrupt))
 
   const baseIntensity = shouldCorrupt
     ? file.type === 'corrupted' || file.corruptText
@@ -51,9 +75,8 @@ function FileBody({
       : 0.08 + phase * 0.035
     : 0
 
-  const intensity = file.id === 'fragment' ? 0 : file.id === 'waveform' ? baseIntensity * 0.45 : baseIntensity
-  const raw = localizedFileContent(file, locale)
-  const text = intensity > 0 ? corruptText(raw, intensity, file.id.length * 997) : raw
+  const raw = localizedFileContent(file, locale, flags)
+  const text = baseIntensity > 0 ? corruptFileText(file.id, raw, baseIntensity, file.id.length * 997) : raw
 
   if (file.type === 'image') {
     return (
@@ -157,9 +180,14 @@ function FileBody({
   }
 
   return (
-    <pre className="h-full overflow-auto whitespace-pre-wrap p-3 font-[Tahoma] text-[12px] leading-relaxed text-slate-900">
-      {text}
-    </pre>
+    <div className="h-full overflow-auto p-3 text-[12px] leading-relaxed text-slate-900">
+      <pre
+        className={`whitespace-pre-wrap [tab-size:8] ${MONO_FILE_IDS.has(file.id) ? 'font-mono leading-snug' : 'font-[Tahoma]'}`}
+      >
+        {text}
+      </pre>
+      {file.id === 'finale' ? <FinaleReplay /> : null}
+    </div>
   )
 }
 
@@ -181,6 +209,7 @@ export const OsWindow = memo(function OsWindow({ win, file }: Props) {
   const activeGlitches = useGameStore((s) => s.activeGlitches)
   const phase = useGameStore((s) => s.systemState.phase)
   const lightsSolved = useGameStore((s) => Boolean(s.flags.lights_solved))
+  const calm = useGameStore(isCalm)
   const cursedUi = useGameStore((s) => s.cursedUi)
 
   const windowTitle = useMemo(() => displayFileName(file, locale), [file, locale])
@@ -300,6 +329,7 @@ export const OsWindow = memo(function OsWindow({ win, file }: Props) {
           glitchCorrupt={glitchCorrupt}
           phase={phase}
           lightsSolved={lightsSolved}
+          calm={calm}
           windowId={win.id}
           locale={locale}
           imageStubLabel={dict.windowPreview.imageStub}

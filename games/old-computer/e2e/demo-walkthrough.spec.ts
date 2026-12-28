@@ -30,7 +30,6 @@ test.describe('демо для записи экрана', () => {
     await page.goto('/')
     await expect(page.getByTestId('desktop-work-area')).toBeVisible({ timeout: 60_000 })
 
-    // eslint-disable-next-line no-console
     console.info(
       `[demo-walkthrough] пауза ${recordingDelayMs} мс — включите запись экрана в этом окне браузера`,
     )

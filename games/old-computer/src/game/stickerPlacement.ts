@@ -2,6 +2,8 @@ import {
   DESKTOP_ICON_BOX,
   desktopHudReserveRects,
   desktopTopHudReserveForViewport,
+  isCompactDesktop,
+  QUEST_LOG_RESERVE,
   type Rect,
 } from './desktopLayout'
 import type { DesktopSticker } from './desktopStickers'
@@ -14,23 +16,48 @@ const GAP = 10
 const RANDOM_ATTEMPTS = 300
 const GRID_STEP = 12
 
-/** Журнал сессии в правом нижнем углу стола */
-const QUEST_LOG_BOX = { w: 316, h: 220 } as const
-
 /** Иконки, с которых начинается сюжет: если места не хватает, их закрываем в последнюю очередь */
 const STORY_ICON_IDS = new Set(['readme', 'protocol'])
 const STORY_ICON_WEIGHT = 1000
 
+/** На телефоне остаются один жёлтый и один голубой: четыре бумажки там закрывают полстола */
+const COMPACT_STICKER_IDS = new Set(['st-1', 'st-blue'])
+const COMPACT_DOCK_PAD = 8
+
+export function visibleStickers(stickers: readonly DesktopSticker[], vw: number): DesktopSticker[] {
+  return stickers.filter((s) => !isCompactDesktop(vw) || COMPACT_STICKER_IDS.has(s.id))
+}
+
 export function stickerBox(sticker: DesktopSticker, vw: number): { w: number; h: number } {
-  return sticker.variant === 'blue'
-    ? { w: Math.min(vw * 0.44, 220), h: 128 }
-    : { w: Math.min(vw * 0.44, 200), h: 84 }
+  const blue = sticker.variant === 'blue'
+  if (isCompactDesktop(vw)) return { w: Math.min(vw * 0.44, 168), h: blue ? 84 : 62 }
+  return blue ? { w: Math.min(vw * 0.44, 220), h: 136 } : { w: Math.min(vw * 0.44, 200), h: 84 }
+}
+
+/** Прямоугольники уже разложенных и видимых стикеров: их обходят новые ярлыки */
+export function stickerRects(stickers: readonly DesktopSticker[], vw: number, vh: number): Rect[] {
+  return visibleStickers(stickers, vw)
+    .filter((s) => !s.unplaced)
+    .map((s) => ({ l: (s.xPct / 100) * vw, t: (s.yPct / 100) * vh, ...stickerBox(s, vw) }))
 }
 
 function overlapArea(a: Rect, b: Rect): number {
   const w = Math.min(a.l + a.w, b.l + b.w + GAP) - Math.max(a.l, b.l - GAP)
   const h = Math.min(a.t + a.h, b.t + b.h + GAP) - Math.max(a.t, b.t - GAP)
   return w > 0 && h > 0 ? w * h : 0
+}
+
+/** Телефон: видимые стикеры встают в ряд у нижнего края, под сеткой ярлыков */
+function dockStickers(stickers: readonly DesktopSticker[], vw: number, vh: number): DesktopSticker[] {
+  const row = visibleStickers(stickers, vw)
+  return stickers.map((s) => {
+    const i = row.indexOf(s)
+    if (i < 0 || !s.unplaced) return s
+    const box = stickerBox(s, vw)
+    const l = COMPACT_DOCK_PAD + i * (box.w + COMPACT_DOCK_PAD)
+    const t = vh - box.h - COMPACT_DOCK_PAD / 2
+    return { ...s, xPct: (l / vw) * 100, yPct: (t / vh) * 100, unplaced: false }
+  })
 }
 
 /**
@@ -43,13 +70,14 @@ export function placeStickers(
   vw: number,
   vh: number,
 ): DesktopSticker[] {
+  if (isCompactDesktop(vw)) return dockStickers(stickers, vw, vh)
   const obstacles = [
     ...icons.map((p) => ({
       rect: { l: p.left, t: p.top, ...DESKTOP_ICON_BOX },
       weight: STORY_ICON_IDS.has(p.id) ? STORY_ICON_WEIGHT : 1,
     })),
     ...desktopHudReserveRects(vw, vh, desktopTopHudReserveForViewport(vw, vh)).map((rect) => ({ rect, weight: 1 })),
-    { rect: { l: vw - QUEST_LOG_BOX.w, t: vh - QUEST_LOG_BOX.h, ...QUEST_LOG_BOX }, weight: 1 },
+    { rect: { l: vw - QUEST_LOG_RESERVE.w, t: vh - QUEST_LOG_RESERVE.h, ...QUEST_LOG_RESERVE }, weight: 1 },
   ]
   const occupy = (s: DesktopSticker, l: number, t: number) =>
     obstacles.push({ rect: { l, t, ...stickerBox(s, vw) }, weight: 1 })

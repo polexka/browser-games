@@ -18,3 +18,24 @@ export function corruptText(input: string, intensity: number, seed: number): str
     })
     .join('')
 }
+
+/** Файлы, без которых код не вывести: портить в них можно только строки-комментарии `//` */
+export const CLUE_FILE_IDS: ReadonlySet<string> = new Set([
+  'readme',
+  'protocol',
+  'waveform',
+  'neighbors',
+  'fragment',
+  'lost_memo',
+  'lights_reward',
+  'vault',
+  'finale',
+])
+
+export function corruptFileText(fileId: string, input: string, intensity: number, seed: number): string {
+  if (!CLUE_FILE_IDS.has(fileId)) return corruptText(input, intensity, seed)
+  return input
+    .split('\n')
+    .map((line, i) => (line.startsWith('//') ? `//${corruptText(line.slice(2), intensity, seed + i * 31)}` : line))
+    .join('\n')
+}

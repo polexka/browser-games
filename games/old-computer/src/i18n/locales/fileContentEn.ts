@@ -2,29 +2,28 @@
 export const FILE_CONTENT_EN: Record<string, string> = {
   readme: `Short version: Old Computer Simulator is not an OS — it is a desktop puzzle game.
 
-The main thing is to open 1_PROTOCOL.txt (icon on the desk): it has the «memory sync protocol» and what to look for in the logs.
-journal.txt unlocks fragment.dat. The «Browser» wakes up after net_doctor.exe in the «Network» folder.
+The main thing is 1_PROTOCOL.txt (icon on the desk). It says what to look for. It does not say where: the protocol was written by people in a hurry.
 
-On the desk: «Office», «Games_and_media», «Network», and other shortcuts.
+Everything else on the desk pretends to be a trifle: the bin, the lights, the broken network. Trifles here are usually right.
 
 After you open this file once, mail and logs will start arriving with a delay — the session likes quiet.`,
 
   protocol: `MEMORY SYNCHRONIZATION PROTOCOL (draft)
 
-Goal: restore the integrity of a «workday» that never ended.
+Goal: finish a «workday» that never ended.
 
-You will need three «sigils» — not magic, but three different kinds of proof the system once scattered across files:
-1) a trace from a low-level segment (often looks like 0x..)
-2) a number from the «flashes» (count carefully, do not rush)
-3) a short «neighbors» code (three letters)
+The code is made of three traces, in the same order as listed here:
+1) the number of the segment where the workday got stuck (two characters, after 0x)
+2) the number of flashes on the film (one digit)
+3) the abbreviation of the quiet neighbor (three letters)
 
-When everything is in place, TERMINAL.APP will appear. Sync command:
+The system never keeps a whole trace in one place: half is in a file, half is somewhere nobody looks. This used to be a security policy. Now it is just a habit.
+
+When the sources of all three traces are found, TERMINAL.APP will appear on the desk. Command:
   sync <CODE>
-You may type the code with or without hyphens — the system forgives format, not inattention.
+With or without hyphens — the system forgives format, not inattention.
 
-Side quests (optional, but deepen the session):
-— Recycle Bin: sometimes «deleted» can be brought back.
-— lights.exe: a small puzzle. It does not need lore; it needs order.
+Optional, but this desk notices: renamed files, late letters, conversations with strangers.
 
 Reset session: «new game…» in the top-right corner (with confirmation).`,
 
@@ -32,9 +31,11 @@ Reset session: «new game…» in the top-right corner (with confirmation).`,
 
 I leave notes here because «My Documents» feels more honest than people.
 
+Today I cut one table out of the dump and threw it away. I did not want anyone to see the number where everything stopped. The dump itself I left on the desk: without the table it proves nothing.
+
 If you are reading this, the desk has assembled again. Do not fear the tremor: it is not an error, it is a reminder.
 
-P.S. If protocol feels frighteningly official — it is a mask. Under the mask someone is usually bored.`,
+P.S. If the protocol feels frighteningly official — it is a mask. Under the mask someone is usually bored.`,
 
   system_cfg: `[shell]
 theme=classic
@@ -47,32 +48,40 @@ note=do not open fragment.dat until you are ready to hear the echo
 [telemetry]
 hint=sometimes the answer is not in the text but in the rhythm: how often the screen «breathes»`,
 
-  waveform: `SEGMENT: visual flash log (approximate)
+  waveform: `FILM: flash recording
+STATE: developed
 
-Below are «peaks». Count only full peaks (▲), not slopes.
+  /\\    /\\       /\\    /\\    /\\
+ /  \\  /  \\     /  \\  /  \\  /  \\
+/    \\/    \\___/    \\/    \\/    \\
 
-   ▲     ▲  ▲      ▲        ▲
-  / \\   / \\/ \\    / \\      / \\
- /   \\_/   \\   \\__/   \\____/   \\
+A flash is one full rise and one full fall.
+The flat stretch between them is a pause. Pauses do not count.
 
-Total full peaks: five.
+The operator left the total blank. The operator went home. The film did not.
 
-(If you counted differently — wait a minute and count again. Haste breaks memory.)`,
+// recording over, noise continues`,
 
-  neighbors: `id\tname\tunit\tnote
-01\tIvanov\t12\thallway noise
-02\tKOI\t7\trow marked «quiet»
-03\tSmirnov\t3\tofften turns off the lights
+  neighbors: `#\tflat\tname\tnote
+01\t12\tIvanov\tfootsteps in the hallway
+02\t7\t▒▒▒▒▒\tquiet. Not a sound since 12.04
+03\t3\tSmirnov\toften turns off the lights
 
-Protocol hint: «three letters» is not a person's name — it is the row code the system once used as a key alias.`,
+The name in row 02 was smudged at the tenant's request. Or instead of one.
 
-  fragment: `Code piece from the protocol (low-level trace)
+Abbreviations are not listed here: they are only in the house register, and the house register has moved to the network.`,
 
-First half for the sync command — two hex digits. Type them as shown, without the "0x" prefix:
-  7F
+  fragment: `MEMORY DUMP, fragment
 
-Corrupted tail of the file below:
-SEGMENT 0x7F: userland dreams // stack trace truncated // KERNEL WHISPERS: you were here before`,
+state:      workday, not finished
+segment:    0x▒▒
+reason:     number cut out together with the segment table
+table:      deleted by user
+
+Deleted things do not vanish. They lie where they were thrown and wait for someone to come back.
+
+// SEGMENT: userland dreams // stack trace truncated
+// KERNEL WHISPERS: you were here before`,
 
   memory_log: `Memory file #004
 
@@ -122,7 +131,7 @@ The final secret is modest: synchronization is not about the code. The code is a
 
   vault: `SYNCHRONIZATION: OK
 
-Segments aligned. The checksum phrase is built from silence and attention.
+Segments aligned. The workday has been closed, retroactively.
 
 What follows is not a reward but a place:
 you can close everything and leave, or keep a window open like a night light.
@@ -132,11 +141,13 @@ For the post-code ending — open finale.txt.`,
 
   finale: `ENDING (after synchronization)
 
-You did it not «correctly» but for real: read, compared, came back.
+The workday is over. Not on time, but over.
+
+You did it not «correctly» but for real: read, compared, went back for what was thrown away, turned off lights other people left on.
 
 That is what a small victory over hurry looks like.
 
-If you want to replay — the reset button in the corner clears the save.`,
+If you want to live it again — the «new game…» button in the corner clears the save.`,
 
 
   system_settings: 'Desktop theme and «special» interface mode.',
@@ -192,17 +203,28 @@ If you want to replay — the reset button in the corner clears the save.`,
 
   recycle_bin: 'Deleted objects (restore does not guarantee «truth», only presence).',
 
-  lost_memo: `Restored note
+  lost_memo: `Restored note: segment table
+
+0x6E  the way to work
+0x6F  turnstile
+0x70  first mug
+ ...  then in sequence, no gaps
+0x7D  lunch
+0x7E  status meeting
+0x▒▒  workday
+0x80  the way home
 
 «I thought deletion was cleanliness. Turns out it is moving to another kind of attention».
 
-If you brought this back from the bin — you already cleared a tiny quest without the protocol.`,
+There is coffee on the number. But the numbers ran in sequence, and coffee cannot count.
+
+// returned from the bin, kept for as long as someone remembers`,
 
   lights_reward: `Nice.
 
 The lights like stubbornness more than «cleverness».
 
-The reward is modest: you can sit with a task. That is rare.`,
+The reward is modest: darkness. Eyes rest in it, and film develops.`,
 
   end_note: `Thank you for staying.
 
@@ -211,4 +233,19 @@ If it glitches — that is not punishment. It is a clumsy, gentle attempt to kee
 You can close the windows. The desktop will remain.
 
 P.S. If you open vault.log — this text becomes even more honest.`,
+}
+
+/** Английские версии `contentUntil`: текст, пока не выполнено условие. */
+export const FILE_CONTENT_UNTIL_EN: Record<string, string> = {
+  waveform: `FILM: flash recording
+STATE: overexposed
+
+░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+
+Nothing to count: someone left the lights on in the room.
+The film will develop by itself once the last light goes out.
+
+// not looking for the guilty, looking for the switch`,
 }

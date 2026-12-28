@@ -68,6 +68,7 @@ export const SlipperyPanel = memo(function SlipperyPanel({ windowId }: Props) {
             style={{ left: `${b.x}%`, top: `${b.y}%`, transform: 'translate(-50%, -50%)' }}
             className="absolute min-w-[72px] rounded border border-[#0a246a]/40 bg-gradient-to-b from-white to-slate-200 px-3 py-1 text-[11px] font-semibold shadow-sm"
             onClick={() => {
+              useGameStore.getState().setFlag('button_caught', true)
               useGameStore.getState().pushPopup({
                 id: `slip-${Date.now().toString(36)}`,
                 title: dict.storePopups.terminalUnlockedTitle,

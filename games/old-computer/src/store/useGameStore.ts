@@ -19,6 +19,9 @@ import {
 } from '../features/audio/audioEngine'
 import { tickPendingUnlocksState, type PendingUnlock } from '../game/pendingUnlocks'
 import { isCorrectSyncCode, normalizeSyncCode } from '../game/syncCode'
+import { migrateQuestFlags, withSigilFlags } from '../game/sigils'
+import { getQuestStep, type QuestStepKey } from '../game/questNextStep'
+import { isCompactDesktop } from '../game/desktopLayout'
 import {
   isFileAccessible as isFileAccessiblePure,
   isFileVisibleOnDesktop as isFileVisibleOnDesktopPure,
@@ -39,6 +42,19 @@ export type { DesktopSticker } from '../game/desktopStickers'
 export type ThemeId = 'xp' | 'olive' | 'night' | 'paper'
 
 export type LocaleId = 'ru' | 'en'
+
+/** Сколько уведомлений видно одновременно; остальные ждут в трее */
+const MAX_TOASTS = 2
+
+const CURSOR_AT_REST = { glitch: false, lag: 0, ghost: false, offset: { x: 0, y: 0 } }
+
+/** На телефоне журнал закрывает полстола, поэтому по умолчанию свёрнут */
+function questLogOpenByDefault(): boolean {
+  return !isCompactDesktop(window.innerWidth)
+}
+
+/** День закончен: код принят, стол спокоен */
+export const isCalm = (s: { flags: Record<string, boolean> }) => Boolean(s.flags.vault_synced)
 
 const BROWSER_LOCALE = localeFromLanguageTag(navigator.language)
 
@@ -65,6 +81,16 @@ export interface GameStore {
   tickPendingUnlocks: () => void
   tryAdvanceQuest: () => void
   completeSyncCode: (raw: string) => boolean
+  /** Игрок увидел источник следа (флаг `*_read`); пересчитывает следы и терминал */
+  markClue: (flag: string) => void
+  /** Уведомление о ярлыках, появившихся на столе после `before` */
+  announceNewFiles: (before: readonly string[]) => void
+  /** Сцена финала закрыта: уйти или оставить окно открытым */
+  finishClosing: (choice: 'leave' | 'stay') => void
+  /** Сколько игрок стоит на текущем шаге: от этого зависит откровенность подсказки */
+  hintStep: QuestStepKey
+  hintMs: number
+  tickHint: (dtMs: number) => void
   restoreFromBin: (unlockKey: string) => void
   completeLightsPuzzle: () => void
   openFile: (id: string) => void
@@ -110,6 +136,8 @@ export interface GameStore {
   setPaintHasStrokes: (v: boolean) => void
   /** Квест переименования через офисный пакет */
   submitRenameQuest: (newName: string) => void
+  /** Имя, которое игрок дал файлу `rename_me`; пустое — ещё не переименован */
+  renamedTo: string
   locale: LocaleId
   /** true — язык выбран в настройках; иначе берётся язык браузера */
   localeUserOverride: boolean
@@ -141,6 +169,10 @@ export interface GameStore {
     nextNodeId: string
     corrupt?: boolean
   }) => void
+}
+
+function withRenamedFile(files: FileEntity[], name: string): FileEntity[] {
+  return files.map((f) => (f.id === 'rename_me' ? { ...f, name } : f))
 }
 
 const glitchTimers = new Map<GlitchType, ReturnType<typeof setTimeout>>()
@@ -291,6 +323,7 @@ export const useGameStore = create<GameStore>()(
   persist(
     (set, get) => ({
       files: INITIAL_FILES,
+      renamedTo: '',
       openWindows: [],
       cursorState: {
         glitch: false,
@@ -322,7 +355,9 @@ export const useGameStore = create<GameStore>()(
       localeUserOverride: false,
       officeWordContent: BROWSER_LOCALE === 'en' ? 'New text document\n\n' : 'Новый текстовый документ\n\n',
       officeSpreadsheetCells: [],
-      questLogExpanded: true,
+      questLogExpanded: questLogOpenByDefault(),
+      hintStep: 'openProtocol',
+      hintMs: 0,
       virusFxOn: false,
       virusDialogNodeId: 'start',
       virusChatLog: [],
@@ -419,7 +454,8 @@ export const useGameStore = create<GameStore>()(
         get().setFlag('rename_quest_done', true)
         playSoftSuccess(get().soundEnabled)
         set((s) => ({
-          files: s.files.map((f) => (f.id === 'rename_me' ? { ...f, name: trimmed } : f)),
+          files: withRenamedFile(s.files, trimmed),
+          renamedTo: trimmed,
         }))
         get().unlockFile('rename_quest_prize')
         get().pushPopup({
@@ -457,6 +493,7 @@ export const useGameStore = create<GameStore>()(
         clearAllGlitchTimers()
         set({
           files: INITIAL_FILES.map((f) => ({ ...f })),
+          renamedTo: '',
           openWindows: [],
           cursorState: {
             glitch: false,
@@ -487,7 +524,9 @@ export const useGameStore = create<GameStore>()(
           locale: savedLocale,
           officeWordContent: savedLocale === 'en' ? 'New text document\n\n' : 'Новый текстовый документ\n\n',
           officeSpreadsheetCells: [],
-          questLogExpanded: true,
+          questLogExpanded: questLogOpenByDefault(),
+          hintStep: 'openProtocol',
+          hintMs: 0,
           virusFxOn: false,
           virusDialogNodeId: 'start',
           virusChatLog: [],
@@ -518,8 +557,77 @@ export const useGameStore = create<GameStore>()(
           pendingUnlocks: nextPending,
           systemState: { ...state.systemState, unlockedFiles: nextUnlocked },
         }))
+        get().announceNewFiles(s.systemState.unlockedFiles)
         if (hasDelayedDue) get().triggerGlitch('flicker')
       },
+
+      announceNewFiles: (before) => {
+        const { files, locale, systemState } = get()
+        const names = files
+          .filter(
+            (f) =>
+              f.gate &&
+              // О терминале объявляет `tryAdvanceQuest`
+              f.id !== 'terminal_app' &&
+              isFileVisibleOnDesktopPure(f, systemState.unlockedFiles) &&
+              !isFileVisibleOnDesktopPure(f, [...before]),
+          )
+          .map((f) => displayFileName(f, locale))
+        if (!names.length) return
+        const sp = locale === 'en' ? en.storePopups : ru.storePopups
+        get().pushPopup({
+          id: `files-${Date.now().toString(36)}`,
+          title: sp.newFilesTitle,
+          message: sp.newFilesBody.replace('{{names}}', names.join(', ')),
+        })
+      },
+
+      markClue: (flag) => {
+        const before = get().flags
+        if (!before[flag]) get().setFlag(flag, true)
+        if (get().getFlag('vault_synced')) return
+        const next = withSigilFlags(get().flags)
+        const sp = get().locale === 'en' ? en.storePopups : ru.storePopups
+        const found = (['quest_hint_hex', 'quest_hint_digit', 'quest_hint_koi'] as const).filter(
+          (k) => next[k] !== Boolean(before[k]),
+        )
+        if (found.length) set({ flags: next })
+        for (const k of found) {
+          if (!next[k]) continue
+          const n = k === 'quest_hint_hex' ? 1 : k === 'quest_hint_digit' ? 2 : 3
+          get().pushPopup({
+            id: `${k}-${Date.now().toString(36)}`,
+            title: sp.sigilTitle,
+            message: sp.sigilBody.replace('{{n}}', String(n)),
+          })
+        }
+        get().tryAdvanceQuest()
+      },
+
+      finishClosing: (choice) => {
+        set((s) => ({
+          flags: {
+            ...s.flags,
+            closing_pending: false,
+            closing_seen: true,
+            ending_left: choice === 'leave',
+            ending_stayed: choice === 'stay',
+          },
+          openWindows: choice === 'leave' ? [] : s.openWindows,
+        }))
+        const c = get().locale === 'en' ? en.closing : ru.closing
+        get().pushPopup({
+          id: `closing-${Date.now().toString(36)}`,
+          title: c.title,
+          message: choice === 'leave' ? c.left : c.stayed,
+        })
+      },
+
+      tickHint: (dtMs) =>
+        set((s) => {
+          const step = getQuestStep(s.flags, s.systemState.unlockedFiles)
+          return step === s.hintStep ? { hintMs: s.hintMs + dtMs } : { hintStep: step, hintMs: 0 }
+        }),
 
       tryAdvanceQuest: () => {
         const s = get()
@@ -547,9 +655,14 @@ export const useGameStore = create<GameStore>()(
         playSuccessChime(get().soundEnabled)
         get().unlockFile('vault')
         get().unlockFile('epilogue')
-        get().setFlag('vault_synced', true)
-        get().triggerGlitch('flicker')
-        get().triggerGlitch('text_corruption')
+        // Дальше глитчей нет: гасим текущие, новые не запустит `triggerGlitch`
+        clearAllGlitchTimers()
+        set((s) => ({
+          flags: { ...s.flags, vault_synced: true, closing_pending: true },
+          activeGlitches: {},
+          cursorState: CURSOR_AT_REST,
+          virusFxOn: false,
+        }))
         if (get().systemState.phase < 5) {
           get().advancePhase()
         }
@@ -586,21 +699,27 @@ export const useGameStore = create<GameStore>()(
           message: sp.lightsDoneBody,
         })
         get().triggerGlitch('ghost_cursor')
+        // Плёнка в открытом окне проявляется на глазах — это тоже прочтение
+        const watching = get().openWindows.some((w) => w.fileId === 'waveform' && !w.minimized)
+        get().markClue(watching ? 'waveform_read' : 'lights_solved')
       },
 
       openFile: (id) => {
         const file = get().files.find((f) => f.id === id)
         if (!file) return
         get().setStartMenuOpen(false)
+        const unlockedBefore = get().systemState.unlockedFiles
         handleFileOpen(file, {
           unlockFile: get().unlockFile,
           advancePhase: get().advancePhase,
           triggerGlitch: get().triggerGlitch,
           setFlag: get().setFlag,
           getFlag: get().getFlag,
+          markClue: get().markClue,
           systemState: get().systemState,
           scheduleDelayedUnlock: get().scheduleDelayedUnlock,
         })
+        get().announceNewFiles(unlockedBefore)
         get().tryAdvanceQuest()
         const minimized = get().openWindows.find((w) => w.fileId === id && w.minimized)
         if (minimized) {
@@ -684,6 +803,7 @@ export const useGameStore = create<GameStore>()(
         }),
 
       triggerGlitch: (type) => {
+        if (isCalm(get())) return
         if (type === 'fake_popup') {
           const pop = randomPopup(get().locale)
           set((s) => ({
@@ -751,7 +871,7 @@ export const useGameStore = create<GameStore>()(
 
       pushPopup: (p) =>
         set((s) => ({
-          popups: [],
+          popups: [...s.popups.filter((x) => x.id !== p.id && x.message !== p.message), p].slice(-MAX_TOASTS),
           notificationHistory: [...s.notificationHistory, p].slice(-30),
           notificationUnread: s.notificationUnread + 1,
         })),
@@ -790,11 +910,20 @@ export const useGameStore = create<GameStore>()(
           delete p.locale
         }
         const merged = { ...currentState, ...p } as GameStore
-        const flags = { ...merged.flags }
+        const flags = migrateQuestFlags(merged.flags)
+        // До компактного стола стикеры на телефоне лежали поверх ярлыков: раскладываем их заново один раз
+        const oldPhoneSave = p.stickers && !p.hintStep && isCompactDesktop(window.innerWidth)
         if (flags.protocol_read || flags.vault_synced) {
           flags.welcome_modal_seen = true
         }
-        return { ...merged, flags } as GameStore
+        return {
+          ...merged,
+          flags,
+          files: merged.renamedTo ? withRenamedFile(merged.files, merged.renamedTo) : merged.files,
+          stickers: oldPhoneSave ? merged.stickers.map((s) => ({ ...s, unplaced: true })) : merged.stickers,
+          virusFxOn: merged.virusFxOn && !flags.vault_synced,
+          questLogExpanded: merged.questLogExpanded && questLogOpenByDefault(),
+        } as GameStore
       },
       partialize: (s) => ({
         systemState: s.systemState,
@@ -811,6 +940,9 @@ export const useGameStore = create<GameStore>()(
         officeWordContent: s.officeWordContent,
         officeSpreadsheetCells: s.officeSpreadsheetCells,
         questLogExpanded: s.questLogExpanded,
+        hintStep: s.hintStep,
+        hintMs: s.hintMs,
+        renamedTo: s.renamedTo,
         virusFxOn: s.virusFxOn,
         virusDialogNodeId: s.virusDialogNodeId,
         virusChatLog: s.virusChatLog,

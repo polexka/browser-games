@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { createElement, memo, useCallback, useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import type { FileEntity } from '../entities/FileEntity'
 import { displayFileName } from '../i18n/desktopLocale'
@@ -9,6 +9,8 @@ type Props = {
   file: FileEntity
   selected: boolean
   drift: { x: number; y: number }
+  /** Телефон: узкая ячейка, подпись в две строки */
+  compact?: boolean
   /** Подсветка «начни отсюда» для онбординга без README */
   pulseHint?: boolean
   onPointerDownIcon?: (id: string, e: React.PointerEvent<HTMLButtonElement>) => void
@@ -19,10 +21,16 @@ type Props = {
   onOpen: (id: string) => void
 }
 
+/** Имя файла переносится после «_» и перед расширением, а не посреди слова */
+function softBreaks(name: string): string {
+  return name.replace(/_/g, '_\u200b').replace(/\.(?=[^.]+$)/, '\u200b.')
+}
+
 export const DesktopIcon = memo(function DesktopIcon({
   file,
   selected,
   drift,
+  compact,
   pulseHint,
   onPointerDownIcon,
   onPointerMoveIcon,
@@ -69,7 +77,6 @@ export const DesktopIcon = memo(function DesktopIcon({
     [file.id, onOpen, onPointerUpIcon],
   )
 
-  const AeroIcon = getFileAeroIcon(file)
 
   return (
     <motion.button
@@ -85,7 +92,9 @@ export const DesktopIcon = memo(function DesktopIcon({
       onPointerEnter={onEnter}
       onPointerLeave={onLeave}
       onPointerUp={onPointerUp}
-      className="desktop-no-select flex w-[min(92px,calc((100vw-2rem)/4))] min-w-[72px] max-w-[92px] flex-col items-center gap-0.5 rounded-md border border-transparent p-0.5 text-center outline-none focus-visible:ring-2 focus-visible:ring-white/70 sm:gap-1 sm:p-1"
+      className={`desktop-no-select flex flex-col items-center gap-0.5 rounded-md border border-transparent p-0.5 text-center outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+        compact ? 'w-[66px]' : 'w-[92px] sm:gap-1 sm:p-1'
+      }`}
       style={{
         transform: `translate(${drift.x}px, ${drift.y}px)`,
         touchAction: 'none',
@@ -120,16 +129,18 @@ export const DesktopIcon = memo(function DesktopIcon({
             : { type: 'spring', stiffness: 420, damping: 28 }
         }
       >
-        <AeroIcon size={30} className="drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]" />
+        {createElement(getFileAeroIcon(file), { size: 30, className: 'drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]' })}
       </motion.span>
       <span
-        className="max-w-full truncate px-0.5 text-center text-[10px] leading-tight text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.85)] sm:text-[11px]"
+        className={`max-w-full px-0.5 text-center text-[10px] leading-tight text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.85)] ${
+          compact ? 'line-clamp-2 tracking-tight [overflow-wrap:anywhere]' : 'truncate sm:text-[11px]'
+        }`}
         style={{
           backgroundColor: selected ? 'var(--xp-selection)' : hovered ? 'rgba(0,0,0,0.25)' : 'transparent',
         }}
         title={label}
       >
-        {label}
+        {compact ? softBreaks(label) : label}
       </span>
     </motion.button>
   )

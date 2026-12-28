@@ -1,7 +1,7 @@
 import { memo, useCallback, useRef } from 'react'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { resumeAudio, startAmbient } from '../features/audio/audioEngine'
-import { useGameStore } from '../store/useGameStore'
+import { isCalm, useGameStore } from '../store/useGameStore'
 import { NoiseOverlay } from '../ui/NoiseOverlay'
 import { Desktop } from '../ui/Desktop'
 import { DesktopStickers } from '../ui/DesktopStickers'
@@ -13,12 +13,16 @@ import { FakePopups } from '../ui/FakePopups'
 import { TopHud } from '../ui/TopHud'
 import { QuestLog } from '../ui/QuestLog'
 import { WelcomeOnboarding } from '../ui/WelcomeOnboarding'
+import { EveningBackdrop } from '../ui/EveningBackdrop'
+import { ClosingMoment } from '../ui/ClosingMoment'
 import { VirusFxOverlay } from '../ui/VirusFxOverlay'
 
 export const DesktopScene = memo(function DesktopScene() {
   const flicker = useGameStore((s) => s.activeGlitches.flicker)
   const openWindows = useGameStore((s) => s.openWindows)
   const files = useGameStore((s) => s.files)
+  const calm = useGameStore(isCalm)
+  const reduceMotion = useReducedMotion()
   const booted = useRef(false)
   const desktopAreaRef = useRef<HTMLDivElement>(null)
   const screenshotRootRef = useRef<HTMLDivElement>(null)
@@ -37,11 +41,12 @@ export const DesktopScene = memo(function DesktopScene() {
       <div ref={screenshotRootRef} className="relative h-full w-full overflow-hidden">
         <motion.div
           className="relative h-full w-full bg-gradient-to-br from-[var(--xp-blue-start)] via-[var(--xp-blue-end)] to-[var(--xp-desk-deep)]"
-          animate={{ opacity: flicker ? 0.9 : 1 }}
+          animate={{ opacity: flicker && !reduceMotion ? 0.9 : 1 }}
           transition={{ duration: 0.06 }}
         >
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_0%,rgba(255,255,255,0.35),transparent_55%)] opacity-70" />
-          <NoiseOverlay />
+          <EveningBackdrop />
+          {calm ? null : <NoiseOverlay />}
           <div className="absolute inset-0 bottom-11 blur-[0.2px]" />
           <VirusFxOverlay />
           <div
@@ -67,11 +72,12 @@ export const DesktopScene = memo(function DesktopScene() {
           <Taskbar />
           <QuestLog />
         </motion.div>
-        <FakePopups />
       </div>
       <WelcomeOnboarding />
+      <ClosingMoment />
       <CursorLayer />
       <TopHud captureRootRef={screenshotRootRef} />
+      <FakePopups />
     </div>
   )
 })

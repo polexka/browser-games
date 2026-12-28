@@ -1,127 +1,104 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  countMinesAround,
+  emptyField,
+  fieldStatus,
+  MINES_COLS,
+  minesLeft,
+  revealCell,
+  toggleFlag,
+} from '../game/minesweeper'
 import { displayFileName } from '../i18n/desktopLocale'
 import { useI18n } from '../i18n/useI18n'
 import { useGameStore } from '../store/useGameStore'
 
-const ROWS = 8
-const COLS = 8
-const MINES = 10
+const LONG_PRESS_MS = 400
+const LONG_PRESS_SLOP = 10
 
-type Cell = { mine: boolean; rev: boolean; fl: boolean }
-
-function makeField(seed: string): Cell[][] {
-  let h = 0
-  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0
-  const rnd = () => {
-    h = (Math.imul(h, 1664525) + 1013904223) >>> 0
-    return h / 0xffffffff
-  }
-  const flat: Cell[] = Array.from({ length: ROWS * COLS }, () => ({ mine: false, rev: false, fl: false }))
-  let placed = 0
-  while (placed < MINES) {
-    const i = Math.floor(rnd() * flat.length)
-    if (!flat[i].mine) {
-      flat[i].mine = true
-      placed++
-    }
-  }
-  const grid: Cell[][] = []
-  for (let r = 0; r < ROWS; r++) {
-    grid.push(flat.slice(r * COLS, (r + 1) * COLS))
-  }
-  return grid
-}
-
-function countNeighbors(g: Cell[][], r: number, c: number): number {
-  let n = 0
-  for (let dr = -1; dr <= 1; dr++) {
-    for (let dc = -1; dc <= 1; dc++) {
-      if (!dr && !dc) continue
-      const rr = r + dr
-      const cc = c + dc
-      if (rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && g[rr][cc].mine) n++
-    }
-  }
-  return n
-}
-
-const Minesweeper = memo(function Minesweeper({ seed }: { seed: string }) {
+const Minesweeper = memo(function Minesweeper() {
   const { t } = useI18n()
-  const [grid, setGrid] = useState(() => makeField(seed))
-  const [dead, setDead] = useState(false)
+  const [grid, setGrid] = useState(emptyField)
+  const status = fieldStatus(grid)
+  const playing = status === 'play'
+  /** Долгое нажатие ставит флажок; следующий за ним click и contextmenu пропускаем */
+  const press = useRef<{ timer: number; x: number; y: number; touch: boolean; fired: boolean } | null>(null)
 
-  const won = useMemo(() => {
-    if (dead) return false
-    return grid.every((row) => row.every((c) => c.mine || c.rev))
-  }, [grid, dead])
+  useEffect(() => {
+    if (status === 'won') useGameStore.getState().setFlag('mines_won', true)
+  }, [status])
 
-  const reset = useCallback(() => {
-    setGrid(makeField(`${seed}-${Date.now()}`))
-    setDead(false)
-  }, [seed])
+  const cancelPress = useCallback(() => {
+    if (press.current) window.clearTimeout(press.current.timer)
+  }, [])
+  useEffect(() => cancelPress, [cancelPress])
 
-  const reveal = useCallback(
-    (r: number, c: number) => {
-      if (dead || won) return
-      setGrid((g) => {
-        const copy = g.map((row) => row.map((x) => ({ ...x })))
-        const cell = copy[r][c]
-        if (!cell || cell.rev || cell.fl) return g
-        if (cell.mine) {
-          setDead(true)
-          for (const row of copy) for (const x of row) if (x.mine) x.rev = true
-          return copy
-        }
-        const stack: [number, number][] = [[r, c]]
-        while (stack.length) {
-          const [cr, cc] = stack.pop()!
-          const ch = copy[cr]?.[cc]
-          if (!ch || ch.rev || ch.mine) continue
-          ch.rev = true
-          const adj = countNeighbors(copy, cr, cc)
-          if (adj === 0) {
-            for (let dr = -1; dr <= 1; dr++) {
-              for (let dc = -1; dc <= 1; dc++) {
-                if (!dr && !dc) continue
-                stack.push([cr + dr, cc + dc])
-              }
-            }
-          }
-        }
-        return copy
-      })
-    },
-    [dead, won],
-  )
+  const flag = (r: number, c: number) => {
+    if (playing) setGrid((g) => toggleFlag(g, r, c))
+  }
+
+  const onPointerDown = (r: number, c: number, e: ReactPointerEvent) => {
+    cancelPress()
+    const touch = e.pointerType !== 'mouse'
+    const p = { timer: 0, x: e.clientX, y: e.clientY, touch, fired: false }
+    if (touch) {
+      p.timer = window.setTimeout(() => {
+        p.fired = true
+        flag(r, c)
+      }, LONG_PRESS_MS)
+    }
+    press.current = p
+  }
 
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[11px] leading-relaxed text-[#3d5a73]">{t('games.minesHelp')}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="aero-btn px-3 py-1.5 text-[11px]" onClick={reset}>
+        <button type="button" className="aero-btn px-3 py-1.5 text-[11px]" onClick={() => setGrid(emptyField())}>
           {t('games.reset')}
         </button>
-        {won ? <span className="aero-hud-pill text-[11px] font-bold text-[#14532d]">{t('games.minesWin')}</span> : null}
-        {dead ? <span className="aero-hud-pill text-[11px] font-bold text-[#b91c1c]">{t('games.minesLose')}</span> : null}
+        <span className="aero-hud-pill text-[11px] tabular-nums" data-testid="mines-left">
+          {t('games.minesLeft')}: {minesLeft(grid)}
+        </span>
+        {status === 'won' ? <span className="aero-hud-pill text-[11px] font-bold text-[#14532d]">{t('games.minesWin')}</span> : null}
+        {status === 'dead' ? <span className="aero-hud-pill text-[11px] font-bold text-[#b91c1c]">{t('games.minesLose')}</span> : null}
       </div>
       <div
-        className="aero-glass-inset mx-auto grid gap-0.5 p-1.5"
-        style={{ gridTemplateColumns: `repeat(${COLS}, 1.5rem)` }}
+        className="aero-glass-inset mx-auto grid touch-manipulation gap-0.5 p-1.5"
+        style={{ gridTemplateColumns: `repeat(${MINES_COLS}, 1.75rem)` }}
+        onContextMenu={(e) => e.preventDefault()}
       >
         {grid.map((row, ri) =>
           row.map((cell, ci) => {
-            const adj = countNeighbors(grid, ri, ci)
+            const adj = countMinesAround(grid, ri, ci)
+            const label = t('games.minesCell').replace('{{r}}', String(ri + 1)).replace('{{c}}', String(ci + 1))
             return (
               <button
                 key={`${ri}-${ci}`}
                 type="button"
-                disabled={dead || won}
-                onClick={() => reveal(ri, ci)}
-                className={`flex h-6 w-6 min-w-0 items-center justify-center text-[10px] font-bold ${
+                disabled={!playing}
+                aria-label={cell.fl ? `${label}, ${t('games.minesFlag')}` : cell.rev && adj ? `${label}: ${adj}` : label}
+                onPointerDown={(e) => onPointerDown(ri, ci, e)}
+                onPointerMove={(e) => {
+                  const p = press.current
+                  if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > LONG_PRESS_SLOP) cancelPress()
+                }}
+                onPointerUp={cancelPress}
+                onPointerCancel={cancelPress}
+                onContextMenu={() => {
+                  if (!press.current?.touch) flag(ri, ci)
+                }}
+                onClick={() => {
+                  if (press.current?.fired) {
+                    press.current = null
+                    return
+                  }
+                  setGrid((g) => revealCell(g, ri, ci))
+                }}
+                className={`flex h-7 w-7 min-w-0 items-center justify-center text-[11px] font-bold ${
                   cell.rev ? (cell.mine ? 'aero-mine-boom' : 'aero-mine-safe') : 'aero-mine-hidden'
                 }`}
               >
-                {cell.rev ? (cell.mine ? '✶' : adj > 0 ? String(adj) : '') : ''}
+                {cell.rev ? (cell.mine ? '✶' : adj > 0 ? adj : '') : cell.fl ? <span className="text-[#b91c1c]">⚑</span> : ''}
               </button>
             )
           }),
@@ -330,8 +307,8 @@ export const GamesHubPanel = memo(function GamesHubPanel() {
           </button>
         ))}
       </div>
-      <div className="aero-hub-shell min-h-0 flex-1 p-3">
-        {tab === 'mines' ? <Minesweeper seed="hub-mines-v1" /> : null}
+      <div className="aero-hub-shell min-h-0 flex-1 overflow-auto p-3">
+        {tab === 'mines' ? <Minesweeper /> : null}
         {tab === 'snake' ? <SnakeGame /> : null}
         {tab === 'more' ? (
           <div className="space-y-3 text-[11px] leading-relaxed text-[#2d4a5c]">

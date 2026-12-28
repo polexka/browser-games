@@ -1,7 +1,9 @@
 import { memo, useCallback, useRef, useState, type RefObject } from 'react'
 import { stickerPctFromPointerDelta } from '../game/stickerDragMath'
 import { useI18n } from '../i18n/useI18n'
-import { useGameStore } from '../store/useGameStore'
+import { isCalm, useGameStore } from '../store/useGameStore'
+import { visibleStickers } from '../game/stickerPlacement'
+import { useCompactDesktop } from './useCompactDesktop'
 import type { DesktopSticker } from '../game/desktopStickers'
 
 function yellowStickerLine(s: DesktopSticker, yellowLines: readonly string[]): string {
@@ -36,6 +38,8 @@ function StickerCard({
   setBlueStickerContent: (v: string) => void
 }) {
   const { dict } = useI18n()
+  const calm = useGameStore(isCalm)
+  const compact = useCompactDesktop()
   const st = dict.stickers
   const [dragging, setDragging] = useState(false)
   /** Плавное смещение во время drag без записи в стор на каждый move */
@@ -177,22 +181,27 @@ function StickerCard({
     [finalizeDragToStore, stopRawTracking],
   )
 
+  // Размеры повторяет `stickerBox` в `game/stickerPlacement.ts`
+  const sizeClass = compact
+    ? 'w-[min(44vw,168px)] p-1.5 text-[10px]'
+    : `${isBlue ? 'w-[min(44vw,220px)]' : 'w-[min(44vw,200px)]'} p-2.5 text-[11px]`
   const baseChrome = isBlue
-    ? 'pointer-events-auto absolute w-[min(44vw,220px)] touch-none rounded-sm border border-sky-300/80 bg-gradient-to-br from-sky-100/95 to-cyan-200/90 p-2.5 text-[11px] leading-snug text-sky-950 shadow-[2px_3px_0_rgba(0,0,0,0.18)] select-none'
-    : 'pointer-events-auto absolute w-[min(44vw,200px)] touch-none rounded-sm border border-amber-200/70 bg-gradient-to-br from-yellow-100/95 to-amber-200/90 p-2.5 text-[11px] leading-snug text-amber-950 shadow-[2px_3px_0_rgba(0,0,0,0.2)] select-none'
+    ? 'pointer-events-auto absolute touch-none rounded-sm border border-sky-300/80 bg-gradient-to-br from-sky-100/95 to-cyan-200/90 leading-snug text-sky-950 shadow-[2px_3px_0_rgba(0,0,0,0.18)] select-none'
+    : 'pointer-events-auto absolute touch-none rounded-sm border border-amber-200/70 bg-gradient-to-br from-yellow-100/95 to-amber-200/90 leading-snug text-amber-950 shadow-[2px_3px_0_rgba(0,0,0,0.2)] select-none'
 
   return (
     <div
       data-testid={`desktop-sticker-${s.id}`}
       data-cursor="grab"
-      className={baseChrome}
+      className={`${baseChrome} ${sizeClass}`}
       style={{
         left: `${xPct}%`,
         top: `${yPct}%`,
         zIndex: dragging ? 200 : zIndex,
         transform: dragging
           ? 'scale(1.03) rotate(0deg)'
-          : `rotate(${isBlue ? 0.8 : -1.2}deg)`,
+          : // Вечером бумажки висят ровно
+            `rotate(${calm ? 0 : isBlue ? 0.8 : -1.2}deg)`,
         transition: dragging ? undefined : 'transform 0.12s ease-out',
       }}
       onPointerDown={onPointerDown}
@@ -239,13 +248,13 @@ function StickerCard({
           value={blueStickerContent}
           onChange={(e) => setBlueStickerContent(e.target.value)}
           onPointerDown={(e) => e.stopPropagation()}
-          rows={4}
+          rows={compact ? 2 : 4}
           spellCheck={false}
           className="w-full cursor-text resize-none rounded border border-sky-400/50 bg-white/85 p-1.5 font-[Tahoma] text-[11px] text-sky-950 shadow-inner outline-none"
           placeholder={st.bluePlaceholder}
         />
       ) : (
-        <p>{yellowStickerLine(s, st.yellowLines)}</p>
+        <p>{yellowStickerLine(s, calm ? st.yellowLinesCalm : st.yellowLines)}</p>
       )}
     </div>
   )
@@ -258,6 +267,8 @@ export const DesktopStickers = memo(function DesktopStickers({ boundsRef }: Prop
   const blueStickerContent = useGameStore((s) => s.blueStickerContent)
   const setBlueStickerContent = useGameStore((s) => s.setBlueStickerContent)
 
+  const compact = useCompactDesktop()
+  const shown = compact ? visibleStickers(stickers, 0) : stickers
   const zSeq = useRef(40)
   const [zById, setZById] = useState<Record<string, number>>({})
 
@@ -269,7 +280,7 @@ export const DesktopStickers = memo(function DesktopStickers({ boundsRef }: Prop
   // Выше слоя иконок рабочего стола (см. stackZ / выделение в `Desktop.tsx`)
   return (
     <div className="pointer-events-none absolute inset-0 z-[150000]">
-      {stickers.map((s, index) => (
+      {shown.map((s, index) => (
         <StickerCard
           key={s.id}
           s={s}

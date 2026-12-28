@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { ReloadIcon, PowerIcon } from './localOldIcons'
 import { useI18n } from '../i18n/useI18n'
 import { displayFileName } from '../i18n/desktopLocale'
@@ -46,9 +46,11 @@ export const StartMenu = memo(function StartMenu() {
 
   const [query, setQuery] = useState('')
 
-  useEffect(() => {
-    if (open) setQuery('')
-  }, [open])
+  const [wasOpen, setWasOpen] = useState(open)
+  if (wasOpen !== open) {
+    setWasOpen(open)
+    setQuery('')
+  }
 
   const pick = useCallback(
     (fileId: string) => {
@@ -222,6 +224,13 @@ export const StartMenu = memo(function StartMenu() {
             <span className="min-w-0">{dict.start.shutdown}</span>
           </button>
         </div>
+        <a
+          href="../"
+          role="menuitem"
+          className="border-t border-slate-300/80 bg-[#ece9d8] px-4 py-1.5 text-[11px] text-[#0a246a] hover:bg-[#316ac5] hover:text-white"
+        >
+          ← {dict.start.otherGames}
+        </a>
         <div className="border-t border-slate-300/80 bg-[#ece9d8] px-2 py-1 text-[10px] text-slate-600">
           {dict.start.footer}
         </div>

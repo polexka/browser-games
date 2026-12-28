@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState, type RefObject } from '
 import { useI18n } from '../i18n/useI18n'
 import { saveDesktopPngSnapshot } from '../features/desktop/saveDesktopPng'
 import { playUiClick } from '../features/audio/audioEngine'
-import { useGameStore } from '../store/useGameStore'
+import { isCalm, useGameStore } from '../store/useGameStore'
 
 export const DesktopContextMenu = memo(function DesktopContextMenu({
   captureRootRef,
@@ -99,10 +99,10 @@ export const DesktopContextMenu = memo(function DesktopContextMenu({
     pushPopup({
       id: `desk-arrange-${Date.now().toString(36)}`,
       title: dict.desktopMenu.arrangeTitle,
-      message: dict.desktopMenu.arrangeMsg,
+      message: isCalm(useGameStore.getState()) ? dict.desktopMenu.arrangeMsgCalm : dict.desktopMenu.arrangeMsg,
     })
     onClose()
-  }, [click, dict.desktopMenu.arrangeMsg, dict.desktopMenu.arrangeTitle, onClose, pushPopup])
+  }, [click, dict.desktopMenu.arrangeMsg, dict.desktopMenu.arrangeMsgCalm, dict.desktopMenu.arrangeTitle, onClose, pushPopup])
 
   if (!position) return null
 

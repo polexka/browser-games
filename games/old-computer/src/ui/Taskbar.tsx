@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TerminalIcon, NotepadIcon, MailIcon, WebFolderIcon } from './localOldIcons'
 import { playNotificationBell, playTaskbarFocus, playUiClick } from '../features/audio/audioEngine'
+import { hintLevel } from '../game/questNextStep'
 import { useI18n } from '../i18n/useI18n'
 import { useGameStore } from '../store/useGameStore'
 
@@ -18,6 +19,8 @@ export const Taskbar = memo(function Taskbar() {
   const flicker = useGameStore((s) => s.activeGlitches.flicker)
   const internetOn = useGameStore((s) => Boolean(s.flags.internet_restored))
   const questLogExpanded = useGameStore((s) => s.questLogExpanded)
+  /** Журнал свёрнут, а подсказка стала откровеннее: кнопка напоминает о себе */
+  const hintWaiting = useGameStore((s) => !s.questLogExpanded && hintLevel(s.hintMs) > 0)
   const setQuestLogExpanded = useGameStore((s) => s.setQuestLogExpanded)
   const notificationCenterOpen = useGameStore((s) => s.notificationCenterOpen)
   const notificationHistory = useGameStore((s) => s.notificationHistory)
@@ -173,7 +176,11 @@ export const Taskbar = memo(function Taskbar() {
           type="button"
           onClick={onQuestToggle}
           className={`grid h-8 w-8 place-items-center rounded border border-white/30 text-[13px] shadow-inner ${
-            questLogExpanded ? 'bg-amber-600/95 ring-1 ring-amber-200/60' : 'bg-slate-700/90'
+            questLogExpanded
+              ? 'bg-amber-600/95 ring-1 ring-amber-200/60'
+              : hintWaiting
+                ? 'animate-pulse bg-amber-700/95 motion-reduce:animate-none'
+                : 'bg-slate-700/90'
           }`}
           title={dict.taskbar.questLogToggle}
           aria-pressed={questLogExpanded}

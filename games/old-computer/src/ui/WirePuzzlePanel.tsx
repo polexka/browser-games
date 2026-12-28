@@ -138,6 +138,8 @@ export const WirePuzzlePanel = memo(function WirePuzzlePanel() {
       if (!L || !R) continue
       next.push({ id: w.id, d: bezierBetween(L.getBoundingClientRect(), R.getBoundingClientRect(), c), color: w.color, glow: w.glow })
     }
+    // Пути проводов известны только после измерения кнопок в DOM
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPaths(next)
 
     if (selectedLeft && pullPos) {

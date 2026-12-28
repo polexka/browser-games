@@ -26,7 +26,7 @@ export const VirusFxOverlay = memo(function VirusFxOverlay() {
       })
     }
     return out
-  }, [on])
+  }, [])
 
   if (!on) return null
 

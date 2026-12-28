@@ -1,51 +1,68 @@
 import { describe, expect, it } from "vitest";
 import {
-  getPool,
+  campaignSentence,
+  getCampaignPool,
+  getCampaignStory,
   getEndlessPool,
-  randomSentence,
   randomEndlessSentence,
-  levelDifficulty,
   getEndlessLcdEffect,
   getEndlessLevelAmbience,
 } from "@game/sentences.js";
 import { charAllowed } from "@game/keypad-layout.js";
+import { TOTAL_LEVELS, estimateTypingSec } from "@game/game-rules.js";
 
 describe("sentences", () => {
-  it("getPool: clamp сложности 0–4", () => {
-    expect(getPool("en", -99)).toEqual(getPool("en", 0));
-    expect(getPool("en", 99)).toEqual(getPool("en", 4));
-    expect(getPool("ru", 2).length).toBeGreaterThan(0);
-  });
-
-  it("levelDifficulty по номеру уровня HUD", () => {
-    expect(levelDifficulty(1)).toBe(0);
-    expect(levelDifficulty(2)).toBe(0);
-    expect(levelDifficulty(3)).toBe(1);
-    expect(levelDifficulty(5)).toBe(1);
-    expect(levelDifficulty(6)).toBe(2);
-    expect(levelDifficulty(9)).toBe(2);
-    expect(levelDifficulty(10)).toBe(3);
-    expect(levelDifficulty(13)).toBe(3);
-    expect(levelDifficulty(14)).toBe(4);
-    expect(levelDifficulty(999)).toBe(4);
-  });
-
-  it("randomSentence без Set возвращает строку из пула", () => {
-    for (let i = 0; i < 30; i++) {
-      const s = randomSentence("en", 2);
-      expect(getPool("en", 2)).toContain(s);
+  it("campaignSentence: в забеге фразы не повторяются", () => {
+    for (const lang of ["en", "ru"]) {
+      for (let run = 0; run < 50; run++) {
+        const used = new Set();
+        for (let level = 1; level <= TOTAL_LEVELS; level++) campaignSentence(lang, level, used);
+        expect(used.size).toBe(TOTAL_LEVELS);
+      }
     }
   });
 
-  it("randomSentence с Set не повторяет, пока не исчерпан пул", () => {
-    const pool = getPool("en", 0);
-    const used = new Set();
-    const picks = [];
-    for (let i = 0; i < pool.length * 2; i++) {
-      picks.push(randomSentence("en", 0, used));
+  it("длина фраз растёт плавно, без случайных скачков", () => {
+    for (const lang of ["en", "ru"]) {
+      for (let run = 0; run < 200; run++) {
+        const used = new Set();
+        const typing = [];
+        for (let level = 1; level <= TOTAL_LEVELS; level++) {
+          typing.push(estimateTypingSec(campaignSentence(lang, level, used), lang));
+        }
+        let longest = typing[0];
+        typing.forEach((sec, i) => {
+          expect(sec - longest, `${lang}, уровень ${i + 1}`).toBeLessThan(9);
+          longest = Math.max(longest, sec);
+        });
+        // середина длиннее начала, конец длиннее середины
+        expect(Math.min(...typing.slice(6, 9))).toBeGreaterThan(Math.max(...typing.slice(0, 5)));
+        expect(Math.min(...typing.slice(15))).toBeGreaterThan(Math.max(...typing.slice(0, 9)));
+      }
     }
-    const firstBlock = picks.slice(0, pool.length);
-    expect(new Set(firstBlock).size).toBe(pool.length);
+  });
+
+  it("каждая обычная фраза кампании может выпасть", () => {
+    for (const lang of ["en", "ru"]) {
+      const seen = new Set();
+      for (let run = 0; run < 500; run++) {
+        const used = new Set();
+        for (let level = 1; level <= TOTAL_LEVELS; level++) seen.add(campaignSentence(lang, level, used));
+      }
+      expect(getCampaignPool(lang).filter((p) => !seen.has(p))).toEqual([]);
+    }
+  });
+
+  it("сюжет кампании: слово и ответ подряд, с эффектами экрана", () => {
+    for (const lang of ["en", "ru"]) {
+      const story = getCampaignStory(lang);
+      expect(campaignSentence(lang, 14)).toBe(story[14]);
+      expect(getEndlessLcdEffect(story[14])).toBe("blue");
+      expect(getEndlessLcdEffect(story[15])).toBe("blue");
+      expect(getEndlessLcdEffect(story[17])).toBe("signal");
+      expect(getEndlessLcdEffect(story[18])).toBe("moon");
+      for (const phrase of Object.values(story)) expect(getEndlessPool(lang)).toContain(phrase);
+    }
   });
 
   it("randomEndlessSentence с Set: после исчерпания пула — новый цикл", () => {
@@ -94,11 +111,9 @@ describe("sentences", () => {
 
   it("все фразы кампании и endless допустимы для раскладки", () => {
     for (const lang of ["en", "ru"]) {
-      for (let d = 0; d <= 4; d++) {
-        for (const phrase of getPool(lang, d)) {
-          for (const ch of phrase) {
-            expect(charAllowed(ch, lang), `${lang} d=${d} «${phrase}» символ «${ch}»`).toBe(true);
-          }
+      for (const phrase of getCampaignPool(lang)) {
+        for (const ch of phrase) {
+          expect(charAllowed(ch, lang), `${lang} «${phrase}» символ «${ch}»`).toBe(true);
         }
       }
       for (const phrase of getEndlessPool(lang)) {

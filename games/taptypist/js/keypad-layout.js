@@ -37,6 +37,23 @@ export function normalizeChar(ch, _lang) {
   return ch.toLowerCase();
 }
 
+/** Символ → клавиша и сколько раз её нажать. */
+function indexByChar(layout) {
+  const byChar = new Map();
+  for (const [digit, seq] of Object.entries(layout)) {
+    [...seq].forEach((ch, i) => byChar.set(ch, { digit, taps: i + 1 }));
+  }
+  return byChar;
+}
+
+const KEYS_EN = indexByChar(LAYOUT_EN);
+const KEYS_RU = indexByChar(LAYOUT_RU);
+
+/** Клавиша и число нажатий для символа; undefined, если его нет на раскладке. */
+export function keyForChar(ch, lang) {
+  return (lang === "ru" ? KEYS_RU : KEYS_EN).get(normalizeChar(ch, lang));
+}
+
 export function charAllowed(ch, lang) {
   if (ch == null || ch === "") return false;
   const L = layoutForLang(lang);

@@ -1,4 +1,6 @@
-/** Фразы по языку и «сложности» (индекс пула). Все символы должны быть в keypad-layout. */
+import { estimateTypingSec } from "./game-rules.js";
+
+/** Фразы кампании и бесконечного режима. Все символы должны быть в keypad-layout. */
 
 /**
  * Бесконечный режим: короткие смс нулевых, без прямого «ты» в бытовых вставках.
@@ -204,93 +206,161 @@ const ENDLESS_RU = [
   "сосед по парковке фары забыли горят вечером",
 ];
 
-const EN = [
-  ["hi", "ok", "no", "go", "we", "me"],
-  ["call me", "big red", "old dog", "sun set", "ice tea"],
-  [
-    "type fast win big",
-    "old phone new game",
-    "green lcd dim glow",
-    "nine keys hold whole worlds",
-    "soft glow on tired eyes",
-    "tap once think twice",
-  ],
-  [
-    "press keys with care",
-    "wait for letter lock",
-    "stars and score climb",
-    "each tap shapes meaning",
-    "hunt the word in dim light",
-    "slow hands win calm hearts",
-    "one miss then try again",
-  ],
-  [
-    "the quick brown fox jumps",
-    "lazy summer days near lake",
-    "tiny keys remember youth",
-    "old brick phone warm pocket",
-    "who still writes in letters",
-    "i count steps between sounds",
-    "think twice then press once",
-    "small screen large memories",
-    "rain taps glass i type on",
-  ],
+/** Обычные фразы кампании; на какой уровень попадёт фраза, решает время её набора. */
+const CAMPAIGN_EN = [
+  "hi",
+  "ok",
+  "no",
+  "go",
+  "we",
+  "me",
+  "call me",
+  "big red",
+  "old dog",
+  "sun set",
+  "ice tea",
+  "low battery",
+  "wait for me",
+  "who is this",
+  "look outside",
+  "bring a torch",
+  "same old bench",
+  "key under the mat",
+  "lost my charger",
+  "two missed calls",
+  "type fast win big",
+  "old phone new game",
+  "green lcd dim glow",
+  "nine keys hold whole worlds",
+  "soft glow on tired eyes",
+  "tap once think twice",
+  "press keys with care",
+  "wait for letter lock",
+  "stars and score climb",
+  "each tap shapes meaning",
+  "hunt the word in dim light",
+  "slow hands win calm hearts",
+  "one miss then try again",
+  "the quick brown fox jumps",
+  "lazy summer days near lake",
+  "tiny keys remember youth",
+  "old brick phone warm pocket",
+  "who still writes in letters",
+  "i count steps between sounds",
+  "think twice then press once",
+  "small screen large memories",
+  "rain taps glass i type on",
 ];
 
-const RU = [
-  ["да", "нет", "ой", "ну", "так", "ещё"],
-  ["звони мне", "мой друг", "лето жарко", "ночь тиха", "дом у реки"],
-  [
-    "набирай быстро смело",
-    "старый телефон новый день",
-    "зелёный экран тёплый свет",
-    "девять клавиш целый мир",
-    "тише палец выше слух",
-    "связь ловит у самого окна",
-  ],
-  [
-    "цифры ждут твоих пальцев",
-    "пауза фиксирует букву",
-    "звёзды растут с очками",
-    "не спеши линия дорогая",
-    "слышу гудок сердце быстрее",
-    "пиши короче так дешевле",
-    "буква к букве шаг за шагом",
-  ],
-  [
-    "щенок бежит по тропинке",
-    "тихий вечер у окна",
-    "мороз и солнце день чудесный",
-    "старый друг лучше новых двух",
-    "под звон колёс засыпаю вскоре",
-    "чай сладкий разговор длинный",
-    "у реки туман в доме тишина",
-    "письмо дошло ты не поверишь",
-    "ветер в проводах зима близко",
-  ],
+const CAMPAIGN_RU = [
+  "да",
+  "нет",
+  "ой",
+  "ну",
+  "так",
+  "ещё",
+  "звони мне",
+  "мой друг",
+  "лето жарко",
+  "ночь тиха",
+  "дом у реки",
+  "кто это",
+  "жду тебя",
+  "купи хлеба",
+  "скинь номер",
+  "кто это пишет",
+  "выходи во двор",
+  "батарея садится",
+  "два пропущенных",
+  "встретимся в шесть",
+  "набирай быстро смело",
+  "старый телефон новый день",
+  "зелёный экран тёплый свет",
+  "девять клавиш целый мир",
+  "тише палец выше слух",
+  "связь ловит у самого окна",
+  "цифры ждут твоих пальцев",
+  "пауза фиксирует букву",
+  "звёзды растут с очками",
+  "не спеши линия дорогая",
+  "слышу гудок сердце быстрее",
+  "пиши короче так дешевле",
+  "буква к букве шаг за шагом",
+  "щенок бежит по тропинке",
+  "тихий вечер у окна",
+  "мороз и солнце день чудесный",
+  "старый друг лучше новых двух",
+  "под звон колёс засыпаю вскоре",
+  "чай сладкий разговор длинный",
+  "у реки туман в доме тишина",
+  "письмо дошло ты не поверишь",
+  "ветер в проводах зима близко",
 ];
 
-export function getPool(lang, difficulty) {
-  const d = Math.min(Math.max(difficulty, 0), 4);
-  return lang === "ru" ? RU[d] : EN[d];
+/**
+ * Сюжетные фразы кампании (часть из бесконечного режима, со своими ЖК-эффектами): уровень → фраза.
+ * Вопросы и ответы стоят на соседних уровнях, поэтому порядок здесь фиксированный.
+ */
+const STORY_EN = {
+  9: "its me. are you there",
+  12: "do you remember the code word",
+  13: "moth. that was the code word",
+  14: "if you are scared, say blue",
+  15: "blue. i am saying blue now",
+  17: "one bar of signal, one hope",
+  18: "goodnight. the moon is loud",
+};
+
+const STORY_RU = {
+  7: "это я. ты там",
+  12: "помнишь наше кодовое слово",
+  13: "мотылек. нет, мотылек",
+  14: "если страшно, напиши синий",
+  15: "синий. я пишу синий",
+  17: "одна палочка сети, одна надежда",
+  18: "спокойной. луна сегодня громкая",
+};
+
+/** Какой длины фраза нужна на уровне: секунды набора у среднего игрока, уровни с 1. */
+const CAMPAIGN_TYPING_SEC = [
+  3.3, 3.3, 3.3, 8.5, 10, 12, 14.3, 17, 20, 23, 26, 28, 28, 28, 28, 30.5, 31, 32,
+];
+
+/** Допустимое отклонение от нужной длины: доля и минимум в секундах */
+const TYPING_SPREAD = 0.12;
+const TYPING_SPREAD_MIN_SEC = 1;
+
+/** Меньше стольких вариантов на уровне не оставляем */
+const MIN_CHOICES = 3;
+
+/** Обычные фразы кампании (для проверок и инструментов). */
+export function getCampaignPool(lang) {
+  return lang === "ru" ? CAMPAIGN_RU : CAMPAIGN_EN;
+}
+
+/** Сюжетные фразы кампании: уровень → фраза. */
+export function getCampaignStory(lang) {
+  return lang === "ru" ? STORY_RU : STORY_EN;
 }
 
 /**
+ * Фраза для уровня кампании: сюжетная, если она назначена, иначе случайная подходящей длины.
  * @param {string} lang
- * @param {number} difficulty
- * @param {Set<string>} [usedInRun] — фразы уже показанные в этом забеге; не повторяем, пока не исчерпан пул уровня сложности
+ * @param {number} level — номер уровня, с 1
+ * @param {Set<string>} [usedInRun] — фразы, уже показанные в этом забеге
  */
-export function randomSentence(lang, difficulty, usedInRun = null) {
-  const pool = getPool(lang, difficulty);
-  if (!usedInRun) {
-    return pool[Math.floor(Math.random() * pool.length)];
+export function campaignSentence(lang, level, usedInRun = new Set()) {
+  let pick = getCampaignStory(lang)[level];
+  if (!pick) {
+    const wanted = CAMPAIGN_TYPING_SEC[level - 1];
+    const spread = Math.max(TYPING_SPREAD_MIN_SEC, wanted * TYPING_SPREAD);
+    const byDistance = getCampaignPool(lang)
+      .filter((phrase) => !usedInRun.has(phrase))
+      .map((phrase) => ({ phrase, off: Math.abs(estimateTypingSec(phrase, lang) - wanted) }))
+      .sort((a, b) => a.off - b.off);
+    const fitting = byDistance.filter((c, i) => i < MIN_CHOICES || c.off <= spread);
+    pick = fitting[Math.floor(Math.random() * fitting.length)].phrase;
   }
-  let available = pool.filter((p) => !usedInRun.has(p));
-  if (available.length === 0) {
-    for (const p of pool) usedInRun.delete(p);
-    available = pool.slice();
-  }
-  const pick = available[Math.floor(Math.random() * available.length)];
   usedInRun.add(pick);
   return pick;
 }
@@ -315,22 +385,13 @@ export function randomEndlessSentence(lang, usedInRun = null) {
   return pick;
 }
 
-/** Распределение сложности для длинной кампании. */
-export function levelDifficulty(levelIndex) {
-  if (levelIndex <= 2) return 0;
-  if (levelIndex <= 5) return 1;
-  if (levelIndex <= 9) return 2;
-  if (levelIndex <= 13) return 3;
-  return 4;
-}
-
 /** Пул фраз бесконечного режима (для проверок и инструментов). */
 export function getEndlessPool(lang) {
   return lang === "ru" ? ENDLESS_RU : ENDLESS_EN;
 }
 
 /**
- * Визуальный эффект ЖК-экрана для отдельных фраз бесконечного режима.
+ * Визуальный эффект ЖК-экрана для отдельных фраз (в кампании — для сюжетных).
  * Ключ — точная строка фразы (как в ENDLESS_EN / ENDLESS_RU).
  * @type {Record<string, "signal"|"static"|"cracked"|"flicker"|"rain"|"moon"|"cat"|"blue">}
  */
@@ -389,7 +450,7 @@ const ENDLESS_LCD_EFFECT = {
 };
 
 /**
- * Эффект оформления ЖК для фразы бесконечного режима или null.
+ * Эффект оформления ЖК для фразы или null.
  * @param {string} phrase
  * @returns {"signal"|"static"|"cracked"|"flicker"|"rain"|"moon"|"cat"|"blue"|null}
  */
@@ -398,7 +459,7 @@ export function getEndlessLcdEffect(phrase) {
 }
 
 /**
- * Фоновый звук на весь уровень (бесконечный режим), без привязки к ЖК-эффектам.
+ * Фоновый звук на весь уровень для отдельных фраз, без привязки к ЖК-эффектам.
  * @type {Record<string, "electric_click"|"keys_jingle"|"water_drip"|"music_fade"|"crowd_murmur"|"soft_hiss"|"wire_hum"|"paper_churn"|"busy_gaps"|"high_ping">}
  */
 const ENDLESS_LEVEL_AMBIENCE = {

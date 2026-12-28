@@ -101,6 +101,28 @@ describe("progress", () => {
     expect(progress.getBestCampaignLevel()).toBe(18);
   });
 
+  it("старые рекорды не мешают новым и остаются в хранилище", () => {
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ bestScore: 25000, campaignComplete: true, bestCampaignLevel: 18, bestEndlessWave: 90 }),
+    );
+    expect(progress.getBestScore()).toBe(0);
+    expect(progress.getBestEndlessWave()).toBe(0);
+    expect(progress.getBestCampaignLevel()).toBe(18);
+    expect(progress.hasUnlockedEndless()).toBe(true);
+
+    progress.ensureCampaignPeakAfterUnlock();
+    progress.recordBestScore(400);
+    progress.recordPeaksFromCurrentGame(21);
+    progress.recordCampaignComplete();
+    progress.clearRun();
+    expect(progress.getBestScore()).toBe(400);
+    expect(progress.getBestEndlessWave()).toBe(3);
+    const stored = JSON.parse(localStorage.getItem(KEY));
+    expect(stored.bestScore).toBe(25000);
+    expect(stored.bestEndlessWave).toBe(90);
+  });
+
   it("clearRun удаляет поле run", () => {
     localStorage.setItem(
       KEY,

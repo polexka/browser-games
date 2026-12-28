@@ -2,26 +2,25 @@
 
 const KEY = "taptypist_progress_v1";
 
+/**
+ * Рекорды по нынешним правилам лежат в bestScoreV2 и bestEndlessWaveV2.
+ * Прежние bestScore и bestEndlessWave набраны при другом времени и других очках,
+ * сравнивать с ними нельзя: они остаются в хранилище нетронутыми.
+ */
 function readRaw() {
+  let p = {};
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw)
-      return {
-        bestScore: 0,
-        campaignComplete: false,
-        bestCampaignLevel: 0,
-        bestEndlessWave: 0,
-      };
-    const p = JSON.parse(raw);
-    return {
-      bestScore: Math.max(0, Number(p.bestScore) || 0),
-      campaignComplete: p.campaignComplete === true,
-      bestCampaignLevel: Math.max(0, Math.min(18, Math.floor(Number(p.bestCampaignLevel) || 0))),
-      bestEndlessWave: Math.max(0, Math.floor(Number(p.bestEndlessWave) || 0)),
-    };
+    p = JSON.parse(localStorage.getItem(KEY)) || {};
   } catch {
-    return { bestScore: 0, campaignComplete: false, bestCampaignLevel: 0, bestEndlessWave: 0 };
+    /* хранилище недоступно или запись повреждена */
   }
+  return {
+    ...p,
+    bestScoreV2: Math.max(0, Number(p.bestScoreV2) || 0),
+    campaignComplete: p.campaignComplete === true,
+    bestCampaignLevel: Math.max(0, Math.min(18, Math.floor(Number(p.bestCampaignLevel) || 0))),
+    bestEndlessWaveV2: Math.max(0, Math.floor(Number(p.bestEndlessWaveV2) || 0)),
+  };
 }
 
 function writeRaw(data) {
@@ -52,12 +51,12 @@ export function clearRun() {
  */
 export function recordBestScore(score) {
   const p = readRaw();
-  p.bestScore = Math.max(p.bestScore, Math.floor(score));
+  p.bestScoreV2 = Math.max(p.bestScoreV2, Math.floor(score));
   writeRaw(p);
 }
 
 export function getBestScore() {
-  return readRaw().bestScore;
+  return readRaw().bestScoreV2;
 }
 
 /** Один полный проход всех уровней кампании — открывает бесконечный режим в меню. */
@@ -88,7 +87,7 @@ export function getBestCampaignLevel() {
 
 /** Лучшая достигнутая волна бесконечного режима (уровень минус 18), 0 если нет. */
 export function getBestEndlessWave() {
-  return readRaw().bestEndlessWave;
+  return readRaw().bestEndlessWaveV2;
 }
 
 /**
@@ -109,9 +108,9 @@ export function recordPeaksFromCurrentGame(level) {
   }
   if (L > 18) {
     const w = L - 18;
-    const prevE = p.bestEndlessWave || 0;
+    const prevE = p.bestEndlessWaveV2 || 0;
     if (w > prevE) {
-      p.bestEndlessWave = w;
+      p.bestEndlessWaveV2 = w;
       changed = true;
     }
   }

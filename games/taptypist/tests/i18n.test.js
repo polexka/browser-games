@@ -17,6 +17,14 @@ describe("i18n", () => {
     expect(t(loadLocale("en"), "missingKey_xyz")).toBe("missingKey_xyz");
   });
 
+  it("в обоих языках одни и те же ключи и подстановки", () => {
+    const vars = (s) => (typeof s === "string" ? (s.match(/\{\w+\}/g) || []).sort() : []);
+    const en = loadLocale("en");
+    const ru = loadLocale("ru");
+    expect(Object.keys(ru).sort()).toEqual(Object.keys(en).sort());
+    for (const key of Object.keys(en)) expect(vars(ru[key]), key).toEqual(vars(en[key]));
+  });
+
   it("getLangFromDict", () => {
     expect(getLangFromDict(loadLocale("ru"))).toBe("ru");
     expect(getLangFromDict(loadLocale("en"))).toBe("en");

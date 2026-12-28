@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render } from "@testing-library/preact";
 import { App } from "../src/App.jsx";
+import { scoreForLevel } from "@game/game-rules.js";
+import { keyForChar } from "@game/keypad-layout.js";
 
 const button = (re) => [...document.querySelectorAll("button")].find((b) => re.test(b.textContent.trim()));
 
@@ -89,5 +91,69 @@ describe("App", () => {
     expect(document.querySelector(".lcd--paused")).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(parseFloat(document.getElementById("hud-time").textContent)).toBeLessThan(14);
+  });
+
+  describe("очки и серия", () => {
+    const hud = (id) => document.getElementById(id).textContent;
+    const digit = (d) => fireEvent.keyDown(window, { code: d === "#" ? "Enter" : `Digit${d}` });
+    const typePhrase = () => {
+      for (const ch of hud("lcd-target")) {
+        const { digit: d, taps } = keyForChar(ch, "en");
+        for (let i = 0; i < taps; i++) digit(d);
+        digit("#");
+      }
+    };
+    /** Неверная буква: первая буква клавиши, на которой нужной буквы нет. */
+    const typeWrong = () => {
+      digit(keyForChar(hud("lcd-target")[0], "en").digit === "2" ? "3" : "2");
+      digit("#");
+    };
+    const next = () => fireEvent.click(button(/^Continue$/));
+    const start = () => {
+      vi.useFakeTimers();
+      render(<App />);
+      fireEvent.click(button(/^Play$/));
+    };
+
+    it("серия растёт, неверная буква её сбрасывает, новый забег начинает с ×1", () => {
+      start();
+      expect(hud("hud-streak")).toBe("×1");
+      typePhrase();
+      expect(hud("overlay-text")).toContain("streak ×1\n");
+      next();
+      expect(hud("hud-streak")).toBe("×1.2");
+      typePhrase();
+      expect(hud("overlay-text")).toContain("streak ×1.2");
+      next();
+      expect(hud("hud-streak")).toBe("×1.4");
+      typeWrong();
+      expect(hud("hud-streak")).toBe("×1");
+      typePhrase();
+      expect(hud("overlay-text")).toContain("streak ×1\n");
+      next();
+      expect(hud("hud-streak")).toBe("×1");
+      typePhrase();
+      next();
+      expect(hud("hud-streak")).toBe("×1.2");
+      fireEvent.click(document.querySelector('button[title="Menu"]'));
+      fireEvent.click(button(/^Play$/));
+      expect(hud("hud-streak")).toBe("×1");
+      expect(hud("hud-score")).toBe("0");
+    });
+
+    it("бонусные секунды входят в потраченное время", async () => {
+      start();
+      const phrase = hud("lcd-target");
+      const granted = parseFloat(hud("hud-time")) + 15;
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      fireEvent.click(button(/^\+15s/));
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      const left = parseFloat(hud("hud-time"));
+      expect(left).toBeCloseTo(10, 0);
+      typePhrase();
+      const { speed } = scoreForLevel({ phrase, lang: "en", elapsedSec: granted - left, streak: 0 });
+      expect(speed).toBeLessThan(100);
+      expect(hud("overlay-text")).toContain(`speed ${speed},`);
+    });
   });
 });

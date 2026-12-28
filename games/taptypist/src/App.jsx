@@ -4,13 +4,12 @@ import {
   BONUS_TIME_SEC,
   BONUS_TIME_MAX_PER_RUN,
 } from "@game/config.js";
-import { TOTAL_LEVELS, timeForLevel, pointsForLevelComplete } from "@game/game-rules.js";
+import { TOTAL_LEVELS, scoreForLevel, streakMultiplier, timeForLevel } from "@game/game-rules.js";
 import { layoutForLang } from "@game/keypad-layout.js";
 import { createKeypadEngine, matchesTargetNext } from "@game/keypad-engine.js";
 import {
-  randomSentence,
+  campaignSentence,
   randomEndlessSentence,
-  levelDifficulty,
   getEndlessLcdEffect,
   getEndlessLevelAmbience,
 } from "@game/sentences.js";
@@ -47,6 +46,8 @@ export function App() {
   const [bgMusic, setBgMusic] = useState(() => localStorage.getItem("taptypist_bg_music") !== "0");
   const [level, setLevel] = useState(1);
   const [runScore, setRunScore] = useState(0);
+  /** Сколько фраз подряд набрано без неверных букв */
+  const [streak, setStreak] = useState(0);
   const [target, setTarget] = useState("");
   const [composed, setComposed] = useState("");
   const [timeLeft, setTimeLeft] = useState(0);
@@ -58,10 +59,7 @@ export function App() {
     return progress.hasUnlockedEndless();
   });
 
-  const endlessLcdEffect = useMemo(() => {
-    if (level <= TOTAL_LEVELS) return null;
-    return getEndlessLcdEffect(target);
-  }, [level, target]);
+  const lcdEffect = useMemo(() => getEndlessLcdEffect(target), [target]);
 
   const keypadRef = useRef(null);
   const gamePhoneStageRef = useRef(null);
@@ -74,6 +72,11 @@ export function App() {
   const beatenLevelsRef = useRef(new Set());
   /** Осталось бонусов «+сек» за текущий забег */
   const bonusLeftRef = useRef(BONUS_TIME_MAX_PER_RUN);
+  /** Секунд выдано на уровень вместе с бонусами: потрачено = выдано − осталось */
+  const grantedSecRef = useRef(0);
+  const streakRef = useRef(0);
+  /** На текущей фразе уже была неверная буква */
+  const mistakeRef = useRef(false);
   const screenRef = useRef(screen);
   const pausedRef = useRef(paused);
   const langRef = useRef(lang);
@@ -167,13 +170,11 @@ export function App() {
     audio.setAmbientEnabled(bgMusic);
   }, [bgMusic]);
 
-  /** Фон уровня бесконечного режима: только при вкл. «Тапы» и «Фон», без оверлея победы/геймовера */
+  /** Фон уровня для отдельных фраз: только при вкл. «Тапы» и «Фон», без оверлея победы/геймовера */
   useEffect(() => {
-    const endless = level > TOTAL_LEVELS;
     const amb = getEndlessLevelAmbience(target);
     const want =
       screen === "game" &&
-      endless &&
       sound &&
       bgMusic &&
       amb != null &&
@@ -187,7 +188,7 @@ export function App() {
     } else {
       audio.stopEndlessLevelAmbience();
     }
-  }, [screen, level, target, sound, bgMusic, overlay]);
+  }, [screen, target, sound, bgMusic, overlay]);
 
   /** Пауза в партии: приглушить пэд, непрерывные помехи, щелчки входа/выхода при включённых SFX */
   useEffect(() => {
@@ -210,6 +211,11 @@ export function App() {
     }
   }, []);
 
+  const updateStreak = useCallback((n) => {
+    streakRef.current = n;
+    setStreak(n);
+  }, []);
+
   const goMenu = useCallback(() => {
     if (screenRef.current === "game") {
       progress.recordPeaksFromCurrentGame(levelRef.current);
@@ -220,6 +226,7 @@ export function App() {
     setOverlay(null);
     setLevel(1);
     setRunScore(0);
+    updateStreak(0);
     setComposed("");
     setTarget("");
     setTimeLeft(0);
@@ -228,7 +235,7 @@ export function App() {
     beatenLevelsRef.current.clear();
     bonusLeftRef.current = BONUS_TIME_MAX_PER_RUN;
     setScreen("menu");
-  }, [destroyKeypad]);
+  }, [destroyKeypad, updateStreak]);
 
   const resumeWithBonusRef = useRef(() => {});
 
@@ -286,7 +293,14 @@ export function App() {
   const onLevelSuccess = useCallback(() => {
     destroyKeypad();
     audio.stopEndlessLevelAmbience();
-    const add = pointsForLevelComplete(timeLeftRef.current);
+    const points = scoreForLevel({
+      phrase: targetRef.current,
+      lang: langRef.current,
+      elapsedSec: grantedSecRef.current - timeLeftRef.current,
+      streak: streakRef.current,
+    });
+    const add = points.total;
+    if (!mistakeRef.current) updateStreak(streakRef.current + 1);
     const newTotal = runScoreRef.current + add;
     runScoreRef.current = newTotal;
     setRunScore(newTotal);
@@ -303,9 +317,13 @@ export function App() {
       setEndlessUnlocked(true);
     }
     const title = beatLastCampaignLevel ? t(dict, "allComplete") : t(dict, "levelComplete");
-    const text = beatLastCampaignLevel
-      ? `${t(dict, "score")}: +${add}\n${t(dict, "totalScore")}: ${newTotal}\n\n${t(dict, "allCompleteEndlessHint")}`
-      : `${t(dict, "score")}: +${add}\n${t(dict, "totalScore")}: ${newTotal}`;
+    const lines = [
+      `${t(dict, "score")}: +${add}`,
+      t(dict, "scoreBreakdown", points),
+      `${t(dict, "totalScore")}: ${newTotal}`,
+    ];
+    if (beatLastCampaignLevel) lines.push("", t(dict, "allCompleteEndlessHint"));
+    const text = lines.join("\n");
 
     setOverlay({
       title,
@@ -330,7 +348,7 @@ export function App() {
         },
       ],
     });
-  }, [destroyKeypad, dict, goMenu, play]);
+  }, [destroyKeypad, dict, goMenu, play, updateStreak]);
 
   const beginLevelRef = useRef(null);
 
@@ -341,43 +359,19 @@ export function App() {
     while (beatenLevelsRef.current.has(lv) && lv <= TOTAL_LEVELS) {
       lv += 1;
     }
-    if (lv > TOTAL_LEVELS) {
-      levelRef.current = lv;
-      setLevel(lv);
-      const tgt = randomEndlessSentence(langRef.current, usedPhrasesRef.current);
-      setTarget(tgt);
-      targetRef.current = tgt;
-      setComposed("");
-      composedRef.current = "";
-      const t0 = timeForLevel(lv, tgt);
-      setTimeLeft(t0);
-      setPaused(false);
-      timeUpFiredRef.current = false;
-      keypadRef.current = createKeypadEngine(langRef.current, handleCommitRef.current, {
-        timeoutMs: MULTITAP_TIMEOUT_MS,
-      });
-      setLcdNonce((n) => n + 1);
-      if (soundRef.current) {
-        try {
-          audio.playEndlessLevelStinger(tgt);
-        } catch {
-          /* ignore */
-        }
-      }
-      const amb = getEndlessLevelAmbience(tgt);
-      return;
-    }
-    if (lv !== levelRef.current) {
-      levelRef.current = lv;
-      setLevel(lv);
-    }
-    const diff = levelDifficulty(lv - 1);
-    const tgt = randomSentence(langRef.current, diff, usedPhrasesRef.current);
+    levelRef.current = lv;
+    setLevel(lv);
+    const tgt =
+      lv > TOTAL_LEVELS
+        ? randomEndlessSentence(langRef.current, usedPhrasesRef.current)
+        : campaignSentence(langRef.current, lv, usedPhrasesRef.current);
     setTarget(tgt);
     targetRef.current = tgt;
     setComposed("");
     composedRef.current = "";
-    const t0 = timeForLevel(lv, tgt);
+    const t0 = timeForLevel(lv, tgt, langRef.current);
+    grantedSecRef.current = t0;
+    mistakeRef.current = false;
     setTimeLeft(t0);
     setPaused(false);
     timeUpFiredRef.current = false;
@@ -385,6 +379,13 @@ export function App() {
       timeoutMs: MULTITAP_TIMEOUT_MS,
     });
     setLcdNonce((n) => n + 1);
+    if (soundRef.current) {
+      try {
+        audio.playEndlessLevelStinger(tgt);
+      } catch {
+        /* ignore */
+      }
+    }
   }, [destroyKeypad]);
 
   beginLevelRef.current = beginLevel;
@@ -394,6 +395,7 @@ export function App() {
       setOverlay(null);
       timeUpFiredRef.current = false;
       const bonus = BONUS_TIME_SEC;
+      grantedSecRef.current += bonus;
       setTimeLeft(bonus);
       timeLeftRef.current = bonus;
       destroyKeypad();
@@ -411,6 +413,8 @@ export function App() {
       const tgt = targetRef.current;
       const comp = composedRef.current;
       if (!matchesTargetNext(tgt, comp, ch, langRef.current)) {
+        mistakeRef.current = true;
+        updateStreak(0);
         play(() => audio.sounds.error());
         vibrate(40);
         const lcd = document.getElementById("lcd");
@@ -430,7 +434,7 @@ export function App() {
         onLevelSuccess();
       }
     },
-    [onLevelSuccess, play],
+    [onLevelSuccess, play, updateStreak],
   );
 
   const handleCommitRef = useRef(handleCommit);
@@ -470,10 +474,11 @@ export function App() {
     runScoreRef.current = 0;
     setLevel(1);
     setRunScore(0);
+    updateStreak(0);
     setScreen("game");
     beginLevelRef.current?.();
     setTimerEpoch((e) => e + 1);
-  }, []);
+  }, [updateStreak]);
 
   const startEndlessOnlyRun = useCallback(() => {
     progress.clearRun();
@@ -485,10 +490,11 @@ export function App() {
     runScoreRef.current = 0;
     setLevel(TOTAL_LEVELS + 1);
     setRunScore(0);
+    updateStreak(0);
     setScreen("game");
     beginLevelRef.current?.();
     setTimerEpoch((e) => e + 1);
-  }, []);
+  }, [updateStreak]);
 
   const togglePause = useCallback(() => {
     if (screenRef.current !== "game") return;
@@ -841,6 +847,11 @@ export function App() {
               {t(dict, "bestScoreMenu", { score: menuBest })}
             </p>
           ) : null}
+          <p class="hint hub-link">
+            <a href="../" data-i18n="allGames">
+              {t(dict, "allGames")}
+            </a>
+          </p>
         </div>
       </section>
 
@@ -874,7 +885,14 @@ export function App() {
             </strong>
           </span>
           <span>
-            <span data-i18n="score">{t(dict, "score")}</span>: <strong id="hud-score">{runScore}</strong>
+            <span data-i18n="score">{t(dict, "score")}</span>: <strong id="hud-score">{runScore}</strong>{" "}
+            <span
+              id="hud-streak"
+              class={streak > 0 ? "hud__streak hud__streak--on" : "hud__streak"}
+              title={t(dict, "streakTitle")}
+            >
+              ×{streakMultiplier(streak)}
+            </span>
           </span>
           <span>
             <span data-i18n="time">{t(dict, "time")}</span>:{" "}
@@ -892,10 +910,10 @@ export function App() {
                 <div class="phone__speaker" />
                 <div
                   id="lcd"
-                  class={`lcd${paused ? " lcd--paused" : ""}${endlessLcdEffect === "blue" ? " lcd--tint-blue" : ""}`}
+                  class={`lcd${paused ? " lcd--paused" : ""}${lcdEffect === "blue" ? " lcd--tint-blue" : ""}`}
                 >
-                  {endlessLcdEffect ? (
-                    <div class={`lcd-fx lcd-fx--${endlessLcdEffect}`} aria-hidden="true" />
+                  {lcdEffect ? (
+                    <div class={`lcd-fx lcd-fx--${lcdEffect}`} aria-hidden="true" />
                   ) : null}
                   <div class="lcd-body">
                     <div class="lcd__row lcd__label" data-i18n="target">

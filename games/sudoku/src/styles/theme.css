@@ -195,7 +195,7 @@
 
 /* На телефоне всё игровое поле помещается в экран без прокрутки. */
 @media (max-width: 520px) and (orientation: portrait) {
-  .sudoku-screen { --cell: min(calc((100vw - 44px) / 9), calc((100dvh - 336px) / 9)); overflow: hidden; padding: 8px; }
+  .sudoku-screen { --cell: min(calc((100vw - 44px) / 9), calc((100dvh - 290px) / 9)); overflow: hidden; padding: 8px; }
   .sudoku-header { margin-bottom: 6px; }
   .sudoku-header-row { flex-wrap: wrap; margin-bottom: 0; gap: 4px; }
   .sudoku-title { font-size: 18px; line-height: 1.2; width: 100%; text-align: center; }
@@ -207,8 +207,8 @@
   .sudoku-keys { margin-bottom: 6px; padding: 4px; width: 100%; }
   .sudoku-keys > * { display: grid; grid-template-columns: repeat(9, 1fr); gap: 2px; justify-items: center; }
   .sudoku-key { width: 100%; min-width: 0; height: 40px; min-height: 40px; }
-  .sudoku-actions { gap: 6px; flex-wrap: wrap; }
-  .sudoku-actions > * { padding: 8px 12px; white-space: nowrap; font-size: 13px; }
+  .sudoku-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
+  .sudoku-actions > * { flex-direction: column; gap: 2px; padding: 5px 2px; white-space: nowrap; font-size: 12px; line-height: 1.2; }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
@@ -224,10 +224,11 @@
   .sudoku-mode, .sudoku-keys { margin-bottom: 0; width: 100%; }
   .sudoku-keys { padding: 4px; }
   .sudoku-key { height: 40px; min-height: 40px; width: 40px; min-width: 40px; }
-  .sudoku-actions { gap: 6px; }
+  .sudoku-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
   .sudoku-actions > * { padding: 6px 10px; white-space: nowrap; font-size: 13px; }
 }
 
 @media (max-width: 520px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape) {
   .sudoku-cell { width: var(--cell); height: var(--cell); min-width: 0; min-height: 0; font-size: calc(var(--cell) * 0.5); }
+  .sudoku-notes { font-size: calc(var(--cell) * 0.27); }
 }

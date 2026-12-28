@@ -19,28 +19,49 @@ import {
   Sun,
   Moon,
   Monitor,
+  Undo2,
+  ArrowLeft,
+  Check,
+  LoaderCircle,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { cloneBoard, isBoardSolved, type Board, type Difficulty } from '../utils/sudoku-utils';
+import { loadPuzzle } from '../utils/puzzle-loader';
 import {
-  generatePuzzle,
-  isBoardSolved,
-  isCorrectNumber,
-  cloneBoard,
-  type Board,
-  type Difficulty,
-} from '../utils/sudoku-utils';
-import { getTranslation, type Language } from '../utils/i18n';
+  arePeers,
+  cellStatus,
+  completedDigits,
+  deserializeNotes,
+  emptyNotes,
+  eraseCell,
+  formatTime,
+  isBoardFull,
+  moveSelection,
+  parseBestTimes,
+  parseSavedGame,
+  placeDigit,
+  serializeNotes,
+  toggleNote,
+  undoMove,
+  updateBestTimes,
+  type BestTimes,
+  type Grid,
+  type InputMode,
+  type Position,
+  type SavedGame,
+} from '../utils/game-logic';
+import { getTranslation, type Language, type TranslationKey } from '../utils/i18n';
 import { playInputSound, suspendAudioContext } from '../utils/sudoku-sounds';
-
-type CellStatus = 'initial' | 'correct' | 'wrong' | 'neutral';
-type InputMode = 'normal' | 'notes';
 
 const MAX_MISTAKES = 3;
 const SAVE_KEY = 'sudoku-guest-progress-v1';
 const LANGUAGE_KEY = 'sudoku-language-v1';
 const SOUND_MUTED_KEY = 'sudoku-sound-muted-v1';
 const THEME_KEY = 'sudoku-theme-v1';
-const HIGHLIGHT_ASSIST_KEY = 'sudoku-highlight-assist-v1';
+// Прежний ключ sudoku-highlight-assist-v1 записывался и без участия игрока, поэтому выбором не считается.
+const HIGHLIGHT_KEY = 'sudoku-highlight-v2';
+const INSTANT_CHECK_KEY = 'sudoku-instant-check-v1';
+const BEST_TIMES_KEY = 'sudoku-best-times-v1';
 
 type ThemePreference = 'light' | 'dark' | 'system';
 
@@ -55,12 +76,19 @@ function readStoredTheme(): ThemePreference {
   return 'system';
 }
 
-function readHighlightAssist(): boolean {
-  if (typeof window === 'undefined') return false;
+function readStored(key: string): string | null {
   try {
-    return localStorage.getItem(HIGHLIGHT_ASSIST_KEY) === '1';
+    return localStorage.getItem(key);
   } catch {
-    return false;
+    return null;
+  }
+}
+
+function writeStored(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* ignore */
   }
 }
 
@@ -80,29 +108,7 @@ const LANGUAGE_OPTIONS: { value: Language; flag: string; label: string }[] = [
   { value: 'en', flag: 'en', label: 'English' },
 ];
 
-type SerializedGameState = {
-  difficulty: Difficulty;
-  solution: Board;
-  currentBoard: Board;
-  initialBoard: Board;
-  selectedCell: [number, number] | null;
-  timer: number;
-  isRunning: boolean;
-  isSolved: boolean;
-  cellStatuses: CellStatus[][];
-  mistakes: number;
-  isGameOver: boolean;
-  inputMode: InputMode;
-  notes: number[][][];
-};
-
-function serializeNotes(notes: Set<number>[][]): number[][][] {
-  return notes.map((row) => row.map((cell) => [...cell]));
-}
-
-function deserializeNotes(notes: number[][][]): Set<number>[][] {
-  return notes.map((row) => row.map((cell) => new Set<number>(cell)));
-}
+type PendingConfirm = { kind: 'reset' } | { kind: 'new'; difficulty: Difficulty };
 
 function FlagIcon({ code }: { code: 'ru' | 'en' }) {
   if (code === 'ru') {
@@ -144,31 +150,100 @@ const cardSurface =
 const chipSurface =
   'rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-600 dark:bg-slate-800 dark:shadow-md dark:shadow-black/20';
 
+function SettingSwitch({
+  checked,
+  onToggle,
+  title,
+  description,
+  testId,
+}: {
+  checked: boolean;
+  onToggle: () => void;
+  title: string;
+  description: string;
+  testId: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      data-testid={testId}
+      onClick={onToggle}
+      className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
+        checked
+          ? 'border-sky-400 bg-sky-50 dark:border-sky-600 dark:bg-sky-950/40'
+          : 'border-slate-200 bg-slate-50 dark:border-slate-600 dark:bg-slate-900/50'
+      }`}
+    >
+      <span
+        className={`mt-0.5 inline-flex h-6 w-11 shrink-0 rounded-full p-0.5 transition-colors ${
+          checked ? 'bg-sky-600 dark:bg-sky-500' : 'bg-slate-300 dark:bg-slate-600'
+        }`}
+      >
+        <span
+          className={`h-5 w-5 rounded-full bg-white shadow transition-transform ${
+            checked ? 'translate-x-5' : 'translate-x-0'
+          }`}
+        />
+      </span>
+      <span>
+        <span className="block font-semibold text-slate-900 dark:text-slate-100">{title}</span>
+        <span className="mt-1 block text-sm text-slate-600 dark:text-slate-400">{description}</span>
+      </span>
+    </button>
+  );
+}
+
+function launchWinConfetti() {
+  const duration = 3000;
+  const animationEnd = Date.now() + duration;
+  const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 0 };
+  const randomInRange = (min: number, max: number) => Math.random() * (max - min) + min;
+
+  const interval = setInterval(() => {
+    const timeLeft = animationEnd - Date.now();
+    if (timeLeft <= 0) {
+      clearInterval(interval);
+      return;
+    }
+    const particleCount = 50 * (timeLeft / duration);
+    confetti({ ...defaults, particleCount, origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 } });
+    confetti({ ...defaults, particleCount, origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 } });
+  }, 250);
+}
+
 export function SudokuGame() {
   const [language, setLanguage] = useState<Language>(readInitialLanguage);
   const [difficulty, setDifficulty] = useState<Difficulty | null>(null);
   const [solution, setSolution] = useState<Board>([]);
-  const [currentBoard, setCurrentBoard] = useState<Board>([]);
+  const [grid, setGrid] = useState<Grid>({ board: [], notes: [], history: [] });
+  const { board: currentBoard, notes } = grid;
   const [initialBoard, setInitialBoard] = useState<Board>([]);
-  const [selectedCell, setSelectedCell] = useState<[number, number] | null>(null);
+  const [selectedCell, setSelectedCell] = useState<Position | null>(null);
   const [timer, setTimer] = useState(0);
   const [isRunning, setIsRunning] = useState(false);
   const [isSolved, setIsSolved] = useState(false);
-  const [cellStatuses, setCellStatuses] = useState<CellStatus[][]>([]);
   const [animatingCells, setAnimatingCells] = useState<Set<string>>(new Set());
   const [mistakes, setMistakes] = useState(0);
   const [isGameOver, setIsGameOver] = useState(false);
   const [inputMode, setInputMode] = useState<InputMode>('normal');
-  const [notes, setNotes] = useState<Set<number>[][]>([]);
+  const [hints, setHints] = useState(0);
+  // Доска нового уровня ещё готовится.
+  const [generating, setGenerating] = useState<Difficulty | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
+  const [bestTimes, setBestTimes] = useState<BestTimes>(() => parseBestTimes(readStored(BEST_TIMES_KEY)));
+  const [isNewRecord, setIsNewRecord] = useState(false);
+  const boardRef = useRef<HTMLDivElement>(null);
   // Короткие сообщения поверх игры.
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimerRef = useRef<number | undefined>(undefined);
   const showNotice = (text: string) => {
     window.clearTimeout(noticeTimerRef.current);
     setNotice(text);
-    noticeTimerRef.current = window.setTimeout(() => setNotice(null), 2500);
+    noticeTimerRef.current = window.setTimeout(() => setNotice(null), 4000);
   };
-  const [savedGame, setSavedGame] = useState<SerializedGameState | null>(null);
+  const [savedGame, setSavedGame] = useState<SavedGame | null>(() => parseSavedGame(readStored(SAVE_KEY)));
   const [soundMuted, setSoundMuted] = useState(() => {
     try {
       return typeof localStorage !== 'undefined' && localStorage.getItem(SOUND_MUTED_KEY) === '1';
@@ -178,15 +253,21 @@ export function SudokuGame() {
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [themePref, setThemePref] = useState<ThemePreference>(() => readStoredTheme());
-  const [highlightAssist, setHighlightAssist] = useState(() => readHighlightAssist());
-  const [highlightPeek, setHighlightPeek] = useState<{
-    digit: number;
-    sourceRow: number;
-    sourceCol: number;
-  } | null>(null);
+  const [highlightOn, setHighlightOn] = useState(() => readStored(HIGHLIGHT_KEY) !== '0');
+  const [instantCheck, setInstantCheck] = useState(() => readStored(INSTANT_CHECK_KEY) !== '0');
   const pausedByVisibilityRef = useRef(false);
 
-  const t = (key: keyof typeof import('../utils/i18n').translations.ru) => getTranslation(language, key);
+  // Ходы разрешены только в идущей партии: ни на паузе, ни после её конца.
+  const canPlay = isRunning && !isSolved && !isGameOver;
+  const isPaused = difficulty !== null && !isRunning && !isSolved && !isGameOver;
+  const statusAt = (row: number, col: number) =>
+    cellStatus(currentBoard, initialBoard, solution, row, col, instantCheck);
+  const isLocked = (row: number, col: number) => {
+    const status = statusAt(row, col);
+    return status === 'initial' || status === 'correct';
+  };
+
+  const t = (key: TranslationKey) => getTranslation(language, key);
 
   useEffect(() => {
     document.title = getTranslation(language, 'title');
@@ -218,17 +299,15 @@ export function SudokuGame() {
     return () => mq.removeEventListener('change', sync);
   }, [themePref]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(HIGHLIGHT_ASSIST_KEY, highlightAssist ? '1' : '0');
-    } catch {
-      /* ignore */
-    }
-  }, [highlightAssist]);
+  const toggleHighlight = () => {
+    writeStored(HIGHLIGHT_KEY, highlightOn ? '0' : '1');
+    setHighlightOn(!highlightOn);
+  };
 
-  useEffect(() => {
-    if (!highlightAssist) setHighlightPeek(null);
-  }, [highlightAssist]);
+  const toggleInstantCheck = () => {
+    writeStored(INSTANT_CHECK_KEY, instantCheck ? '0' : '1');
+    setInstantCheck(!instantCheck);
+  };
 
   const toggleSoundMuted = useCallback(() => {
     setSoundMuted((prev) => {
@@ -250,83 +329,61 @@ export function SudokuGame() {
     });
   }, []);
 
-  // Читаем сохранение гостя и показываем "Продолжить игру" на старте.
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return;
-
-      const saved = JSON.parse(raw) as SerializedGameState;
-      if (!saved?.difficulty) return;
-      setSavedGame(saved);
-    } catch (error) {
-      console.warn('[Guest Save] restore failed', error);
-    }
-  }, []);
-
   const restoreSavedGame = useCallback(() => {
     if (!savedGame) return;
+    pausedByVisibilityRef.current = false;
     tryEnterFullscreen();
 
     setDifficulty(savedGame.difficulty);
     setSolution(savedGame.solution);
-    setCurrentBoard(savedGame.currentBoard);
     setInitialBoard(savedGame.initialBoard);
+    setGrid({
+      board: savedGame.currentBoard,
+      notes: deserializeNotes(savedGame.notes),
+      history: savedGame.history,
+    });
     setSelectedCell(savedGame.selectedCell);
     setTimer(savedGame.timer);
-    setIsRunning(savedGame.isRunning);
-    setIsSolved(savedGame.isSolved);
-    setCellStatuses(savedGame.cellStatuses);
+    setIsRunning(!savedGame.isGameOver);
+    setIsSolved(false);
     setMistakes(savedGame.mistakes);
+    setHints(savedGame.hints);
     setIsGameOver(savedGame.isGameOver);
     setInputMode(savedGame.inputMode);
-    setNotes(deserializeNotes(savedGame.notes));
-    setHighlightPeek(null);
   }, [savedGame, tryEnterFullscreen]);
 
-  // Автосохранение прогресса в localStorage для гостевого режима.
+  // Автосохранение прогресса в localStorage. Решённую партию продолжать нечего.
   useEffect(() => {
     if (!difficulty) {
       return;
     }
 
-    const payload: SerializedGameState = {
-      difficulty,
-      solution,
-      currentBoard,
-      initialBoard,
-      selectedCell,
-      timer,
-      isRunning,
-      isSolved,
-      cellStatuses,
-      mistakes,
-      isGameOver,
-      inputMode,
-      notes: serializeNotes(notes),
-    };
-
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+      if (isSolved) {
+        setSavedGame(null);
+        localStorage.removeItem(SAVE_KEY);
+        return;
+      }
+      const payload: SavedGame = {
+        difficulty,
+        solution,
+        currentBoard: grid.board,
+        initialBoard,
+        selectedCell,
+        timer,
+        mistakes,
+        hints,
+        isGameOver,
+        inputMode,
+        notes: serializeNotes(grid.notes),
+        history: grid.history,
+      };
       setSavedGame(payload);
+      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
     } catch (error) {
       console.warn('[Guest Save] persist failed', error);
     }
-  }, [
-    difficulty,
-    solution,
-    currentBoard,
-    initialBoard,
-    selectedCell,
-    timer,
-    isRunning,
-    isSolved,
-    cellStatuses,
-    mistakes,
-    isGameOver,
-    inputMode,
-    notes,
-  ]);
+  }, [difficulty, solution, grid, initialBoard, selectedCell, timer, isSolved, mistakes, hints, isGameOver, inputMode]);
 
   // При сворачивании вкладки ставим игру на паузу, при возврате возобновляем.
   useEffect(() => {
@@ -352,258 +409,192 @@ export function SudokuGame() {
 
   // Таймер
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let interval: number | undefined;
     if (isRunning && !isSolved && !isGameOver) {
-      interval = setInterval(() => {
+      interval = window.setInterval(() => {
         setTimer(prev => prev + 1);
       }, 1000);
     }
-    return () => clearInterval(interval);
+    return () => window.clearInterval(interval);
   }, [isRunning, isSolved, isGameOver]);
 
-  // Форматирование времени
-  const formatTime = (seconds: number): string => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  };
-
-  // Начать новую игру
-  const startNewGame = useCallback((diff: Difficulty) => {
+  // Партия с самого начала: чистая доска, время и ошибки.
+  const beginBoard = (puzzle: Board) => {
     pausedByVisibilityRef.current = false;
-    tryEnterFullscreen();
-    const { puzzle: newPuzzle, solution: newSolution } = generatePuzzle(diff);
-    setSolution(newSolution);
-    setCurrentBoard(cloneBoard(newPuzzle));
-    setInitialBoard(cloneBoard(newPuzzle));
-    setDifficulty(diff);
+    setGrid({ board: cloneBoard(puzzle), notes: emptyNotes(), history: [] });
     setSelectedCell(null);
     setTimer(0);
     setIsRunning(true);
     setIsSolved(false);
+    setIsNewRecord(false);
     setMistakes(0);
     setIsGameOver(false);
     setInputMode('normal');
-    
-    // Инициализация статусов ячеек
-    const statuses: CellStatus[][] = Array(9).fill(null).map((_, row) =>
-      Array(9).fill(null).map((_, col) =>
-        newPuzzle[row][col] !== null ? 'initial' : 'neutral'
-      )
-    );
-    setCellStatuses(statuses);
-    
-    // Инициализация заметок
-    const newNotes: Set<number>[][] = Array(9).fill(null).map(() =>
-      Array(9).fill(null).map(() => new Set<number>())
-    );
-    setNotes(newNotes);
-    setSavedGame(null);
-    setHighlightPeek(null);
-  }, [tryEnterFullscreen]);
+  };
+
+  // Начать новую игру
+  const startNewGame = async (diff: Difficulty) => {
+    if (generating) return;
+    tryEnterFullscreen();
+    setGenerating(diff);
+    const { puzzle, solution: newSolution } = await loadPuzzle(diff);
+    setGenerating(null);
+    setSolution(newSolution);
+    setInitialBoard(puzzle);
+    setHints(0);
+    setDifficulty(diff);
+    beginBoard(puzzle);
+  };
+
+  const requestNewGame = (diff: Difficulty) => {
+    if (savedGame) setPendingConfirm({ kind: 'new', difficulty: diff });
+    else void startNewGame(diff);
+  };
+
+  // Сброс игры. Подсказки не обнуляем: подсмотренные цифры той же доски рекорда не дают.
+  const resetGame = () => beginBoard(initialBoard);
+
+  const acceptConfirm = () => {
+    setPendingConfirm(null);
+    if (pendingConfirm?.kind === 'reset') resetGame();
+    else if (pendingConfirm) void startNewGame(pendingConfirm.difficulty);
+  };
+
+  const backToMenu = () => {
+    setDifficulty(null);
+    setIsRunning(false);
+    setIsGameOver(false);
+  };
 
   // Обработка нажатия на ячейку
   const handleCellClick = (row: number, col: number) => {
-    if (isSolved || isGameOver) return;
-    const status = cellStatuses[row][col];
-    const val = currentBoard[row][col];
+    if (canPlay) setSelectedCell([row, col]);
+  };
 
-    const isNonEditable = status === 'initial' || (status === 'correct' && val !== null);
-    if (isNonEditable) {
-      if (highlightAssist && val != null) {
-        setHighlightPeek({ digit: val, sourceRow: row, sourceCol: col });
+  // Общее завершение хода: победа одинакова после своей цифры и после подсказки.
+  const commitMove = (next: Grid, hintsUsed = hints) => {
+    setGrid(next);
+    if (isBoardSolved(next.board, solution)) {
+      const seconds = Math.max(timer, 1);
+      const improved = difficulty && updateBestTimes(bestTimes, difficulty, seconds, hintsUsed);
+      if (improved) {
+        setBestTimes(improved);
+        writeStored(BEST_TIMES_KEY, JSON.stringify(improved));
       }
-      return;
+      setIsNewRecord(Boolean(improved));
+      setIsSolved(true);
+      setIsRunning(false);
+      launchWinConfetti();
+    } else if (!instantCheck && isBoardFull(next.board)) {
+      showNotice(t('boardHasErrors'));
     }
+  };
 
-    if (status === 'neutral' || status === 'correct' || status === 'wrong') {
-      setHighlightPeek(null);
-      setSelectedCell([row, col]);
-    }
+  const animateCell = (row: number, col: number) => {
+    const cellKey = `${row}-${col}`;
+    setAnimatingCells(prev => new Set(prev).add(cellKey));
+    setTimeout(() => {
+      setAnimatingCells(prev => {
+        const next = new Set(prev);
+        next.delete(cellKey);
+        return next;
+      });
+    }, 300);
+  };
+
+  // Стирает цифру или заметки выбранной ячейки
+  const handleErase = () => {
+    if (!canPlay || !selectedCell || isLocked(...selectedCell)) return;
+    const next = eraseCell(grid, selectedCell);
+    if (next === grid) return;
+    commitMove(next);
+    playInputSound('erase', soundMuted);
   };
 
   // Установка числа в ячейку
   const handleNumberInput = (num: number) => {
-    if (!isRunning || isSolved || isGameOver) return;
-    if (selectedCell) {
-      setHighlightPeek(null);
-      const [row, col] = selectedCell;
-      const status = cellStatuses[row][col];
-      
-      // Нельзя редактировать начальные и заблокированные ячейки
-      if (status === 'initial' || (status === 'correct' && currentBoard[row][col] !== null)) return;
-      
-      if (inputMode === 'notes') {
-        // Режим заметок
-        const newNotes = notes.map(r => r.map(c => new Set(c)));
-        if (newNotes[row][col].has(num)) {
-          newNotes[row][col].delete(num);
-        } else {
-          newNotes[row][col].add(num);
-        }
-        setNotes(newNotes);
-        playInputSound('note', soundMuted);
-      } else {
-        // Обычный режим
-        const newBoard = cloneBoard(currentBoard);
-        const newStatuses = cellStatuses.map(r => [...r]);
-        const newNotes = notes.map(r => r.map(c => new Set(c)));
-        
-        if (num === currentBoard[row][col]) {
-          // Удаление числа
-          newBoard[row][col] = null;
-          newStatuses[row][col] = 'neutral';
-          playInputSound('erase', soundMuted);
-        } else {
-          // Установка числа
-          newBoard[row][col] = num;
-          newNotes[row][col].clear(); // Очищаем заметки при вводе числа
-          
-          // Анимация заполнения
-          const cellKey = `${row}-${col}`;
-          setAnimatingCells(prev => new Set(prev).add(cellKey));
-          setTimeout(() => {
-            setAnimatingCells(prev => {
-              const next = new Set(prev);
-              next.delete(cellKey);
-              return next;
-            });
-          }, 300);
-          
-          // Проверка правильности
-          if (isCorrectNumber(newBoard, solution, row, col)) {
-            newStatuses[row][col] = 'correct';
-            playInputSound('correct', soundMuted);
+    if (!canPlay || !selectedCell) return;
+    const [row, col] = selectedCell;
+    // Нельзя редактировать начальные и заблокированные ячейки
+    if (isLocked(row, col)) return;
 
-            // Правильный ответ - небольшая анимация
-            confetti({
-              particleCount: 20,
-              spread: 40,
-              origin: { y: 0.6 },
-              colors: ['#10b981']
-            });
-          } else {
-            // Неправильный ответ
-            newStatuses[row][col] = 'wrong';
-            playInputSound('wrong', soundMuted);
-            const newMistakes = mistakes + 1;
-            setMistakes(newMistakes);
-            
-            // Проверка на проигрыш
-            if (newMistakes >= MAX_MISTAKES) {
-              setIsGameOver(true);
-              setIsRunning(false);
-            }
-          }
-        }
-        
-        setCurrentBoard(newBoard);
-        setCellStatuses(newStatuses);
-        setNotes(newNotes);
-        
-        // Проверка решения
-        if (isBoardSolved(newBoard, solution)) {
-          setIsSolved(true);
-          setIsRunning(false);
-          
-          // Конфетти эффект
-          const duration = 3000;
-          const animationEnd = Date.now() + duration;
-          const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 0 };
+    if (inputMode === 'notes') {
+      const next = toggleNote(grid, selectedCell, num);
+      if (next === grid) return;
+      commitMove(next);
+      playInputSound('note', soundMuted);
+      return;
+    }
 
-          function randomInRange(min: number, max: number) {
-            return Math.random() * (max - min) + min;
-          }
+    if (num === currentBoard[row][col]) {
+      handleErase();
+      return;
+    }
 
-          const interval = setInterval(function() {
-            const timeLeft = animationEnd - Date.now();
+    animateCell(row, col);
+    commitMove(placeDigit(grid, selectedCell, num));
 
-            if (timeLeft <= 0) {
-              return clearInterval(interval);
-            }
-
-            const particleCount = 50 * (timeLeft / duration);
-            confetti({
-              ...defaults,
-              particleCount,
-              origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 }
-            });
-            confetti({
-              ...defaults,
-              particleCount,
-              origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 }
-            });
-          }, 250);
-        }
+    if (!instantCheck) {
+      playInputSound('tap', soundMuted);
+    } else if (num === solution[row][col]) {
+      playInputSound('correct', soundMuted);
+      // Правильный ответ - небольшая анимация
+      confetti({ particleCount: 20, spread: 40, origin: { y: 0.6 }, colors: ['#10b981'] });
+    } else {
+      playInputSound('wrong', soundMuted);
+      const newMistakes = mistakes + 1;
+      setMistakes(newMistakes);
+      if (newMistakes >= MAX_MISTAKES) {
+        setIsGameOver(true);
+        setIsRunning(false);
       }
     }
+  };
+
+  // Отмена возвращает цифры и заметки, но не ошибки и подсказки.
+  const handleUndo = () => {
+    if (!canPlay || grid.history.length === 0) return;
+    const [{ row, col }] = grid.history[grid.history.length - 1];
+    setSelectedCell([row, col]);
+    commitMove(undoMove(grid));
+    playInputSound('erase', soundMuted);
   };
 
   // Обработка клавиатуры
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key >= '1' && e.key <= '9') {
-        if (!isRunning || isSolved || isGameOver) return;
+      if (e.key === 'Escape') {
+        setPendingConfirm(null);
+        setSettingsOpen(false);
+        return;
+      }
+      if (!canPlay || settingsOpen || pendingConfirm || e.altKey) return;
+      if (e.ctrlKey || e.metaKey) {
+        // e.code, а не e.key: сочетания работают и в русской раскладке.
+        if (e.code === 'KeyZ' && !e.shiftKey) {
+          e.preventDefault();
+          handleUndo();
+        }
+        return;
+      }
+
+      const moved = moveSelection(selectedCell, e.key);
+      if (moved) {
+        e.preventDefault();
+        setSelectedCell(moved);
+        boardRef.current?.querySelectorAll('button')[moved[0] * 9 + moved[1]]?.focus();
+      } else if (e.key >= '1' && e.key <= '9') {
         handleNumberInput(parseInt(e.key, 10));
       } else if (e.key === 'Backspace' || e.key === 'Delete') {
-        if (!isRunning || isSolved || isGameOver) return;
-        if (selectedCell && inputMode === 'normal') {
-          const [row, col] = selectedCell;
-          const status = cellStatuses[row][col];
-          if (status !== 'initial' && !(status === 'correct' && currentBoard[row][col] !== null)) {
-            const newBoard = cloneBoard(currentBoard);
-            const newStatuses = cellStatuses.map(r => [...r]);
-            newBoard[row][col] = null;
-            newStatuses[row][col] = 'neutral';
-            setCurrentBoard(newBoard);
-            setCellStatuses(newStatuses);
-            playInputSound('erase', soundMuted);
-          }
-        }
+        handleErase();
+      } else if (e.code === 'KeyN' && !e.repeat) {
+        setInputMode(inputMode === 'notes' ? 'normal' : 'notes');
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [
-    selectedCell,
-    currentBoard,
-    cellStatuses,
-    solution,
-    inputMode,
-    mistakes,
-    isSolved,
-    isGameOver,
-    isRunning,
-    soundMuted,
-    handleNumberInput,
-  ]);
-
-  // Сброс игры
-  const resetGame = () => {
-    pausedByVisibilityRef.current = false;
-    setCurrentBoard(cloneBoard(initialBoard));
-    setSelectedCell(null);
-    setTimer(0);
-    setIsRunning(true);
-    setIsSolved(false);
-    setMistakes(0);
-    setIsGameOver(false);
-    setInputMode('normal');
-    
-    const statuses: CellStatus[][] = Array(9).fill(null).map((_, row) =>
-      Array(9).fill(null).map((_, col) =>
-        initialBoard[row][col] !== null ? 'initial' : 'neutral'
-      )
-    );
-    setCellStatuses(statuses);
-    
-    const newNotes: Set<number>[][] = Array(9).fill(null).map(() =>
-      Array(9).fill(null).map(() => new Set<number>())
-    );
-    setNotes(newNotes);
-    setHighlightPeek(null);
-  };
+  });
 
   // Второй шанс после проигрыша: обнуляем ошибки и продолжаем с того же места.
   const continueAfterGameOver = () => {
@@ -614,31 +605,71 @@ export function SudokuGame() {
 
   // Подсказка: ставим верное значение в выбранную ячейку.
   const applyHint = () => {
-    if (!selectedCell) {
-      showNotice(t('selectCellForHint'));
+    if (!canPlay) return;
+    // Без проверки подсказка на заполненной клетке выдала бы, верна ли цифра.
+    const usable =
+      selectedCell &&
+      (instantCheck ? !isLocked(...selectedCell) : currentBoard[selectedCell[0]][selectedCell[1]] === null);
+    if (!usable) {
+      showNotice(t(instantCheck ? 'selectCellForHint' : 'selectEmptyCellForHint'));
       return;
     }
-
     const [row, col] = selectedCell;
-    const status = cellStatuses[row][col];
-    if (status === 'initial' || status === 'correct') return;
-
-    const newBoard = cloneBoard(currentBoard);
-    const newStatuses = cellStatuses.map(r => [...r]);
-    const newNotes = notes.map(r => r.map(c => new Set(c)));
-
-    newBoard[row][col] = solution[row][col];
-    newStatuses[row][col] = 'correct';
-    newNotes[row][col].clear();
-
-    setCurrentBoard(newBoard);
-    setCellStatuses(newStatuses);
-    setNotes(newNotes);
-
-    const solved = isBoardSolved(newBoard, solution);
-    setIsSolved(solved);
-    setIsRunning(!solved);
+    setHints(hints + 1);
+    animateCell(row, col);
+    commitMove(placeDigit(grid, selectedCell, solution[row][col]!), hints + 1);
+    playInputSound(instantCheck ? 'correct' : 'tap', soundMuted);
   };
+
+  const confirmDialog = (
+    <AnimatePresence>
+      {pendingConfirm && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4 dark:bg-black/60"
+          onClick={() => setPendingConfirm(null)}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="confirm-title"
+            aria-describedby="confirm-text"
+            data-testid="confirm-dialog"
+            className={`w-full max-w-sm p-6 text-center ${cardSurface}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="confirm-title" className="mb-2 text-xl font-bold text-slate-900 dark:text-slate-100">
+              {t(pendingConfirm.kind === 'reset' ? 'confirmResetTitle' : 'confirmNewTitle')}
+            </h2>
+            <p id="confirm-text" className="mb-5 text-base text-slate-600 dark:text-slate-400">
+              {t(pendingConfirm.kind === 'reset' ? 'confirmResetText' : 'confirmNewText')}
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                autoFocus
+                data-testid="confirm-cancel"
+                onClick={() => setPendingConfirm(null)}
+                className={`${btnSecondary} flex-1 px-3 py-3`}
+              >
+                {t('cancel')}
+              </button>
+              <button
+                type="button"
+                data-testid="confirm-accept"
+                onClick={acceptConfirm}
+                className={`${btnPrimary} flex-1 px-3 py-3`}
+              >
+                {t(pendingConfirm.kind === 'reset' ? 'reset' : 'startNew')}
+              </button>
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
 
   const settingsSheet = (
     <AnimatePresence>
@@ -719,33 +750,20 @@ export function SudokuGame() {
             </div>
 
             <div className="space-y-2">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={highlightAssist}
-                onClick={() => setHighlightAssist((v) => !v)}
-                className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left transition-colors ${
-                  highlightAssist
-                    ? 'border-sky-400 bg-sky-50 dark:border-sky-600 dark:bg-sky-950/40'
-                    : 'border-slate-200 bg-slate-50 dark:border-slate-600 dark:bg-slate-900/50'
-                }`}
-              >
-                <span
-                  className={`mt-0.5 inline-flex h-6 w-11 shrink-0 rounded-full p-0.5 transition-colors ${
-                    highlightAssist ? 'bg-sky-600 dark:bg-sky-500' : 'bg-slate-300 dark:bg-slate-600'
-                  }`}
-                >
-                  <span
-                    className={`h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                      highlightAssist ? 'translate-x-5' : 'translate-x-0'
-                    }`}
-                  />
-                </span>
-                <span>
-                  <span className="block font-semibold text-slate-900 dark:text-slate-100">{t('highlightAssist')}</span>
-                  <span className="mt-1 block text-sm text-slate-600 dark:text-slate-400">{t('highlightAssistDesc')}</span>
-                </span>
-              </button>
+              <SettingSwitch
+                checked={instantCheck}
+                onToggle={toggleInstantCheck}
+                title={t('instantCheck')}
+                description={t('instantCheckDesc')}
+                testId="setting-instant-check"
+              />
+              <SettingSwitch
+                checked={highlightOn}
+                onToggle={toggleHighlight}
+                title={t('highlightAssist')}
+                description={t('highlightAssistDesc')}
+                testId="setting-highlight"
+              />
             </div>
           </motion.div>
         </motion.div>
@@ -767,6 +785,14 @@ export function SudokuGame() {
             animate={{ scale: 1, opacity: 1 }}
             className={`relative my-auto text-center max-w-md w-full p-6 [@media(max-height:480px)]:max-w-xl [@media(max-height:480px)]:p-3 ${cardSurface}`}
           >
+            <a
+              href="../"
+              data-testid="hub-link"
+              className="absolute left-4 top-4 inline-flex items-center gap-1 rounded-lg py-2 pr-2 text-sm font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              {t('allGames')}
+            </a>
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
@@ -789,10 +815,15 @@ export function SudokuGame() {
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.98 }}
+                  data-testid="continue"
+                  disabled={generating !== null}
                   onClick={restoreSavedGame}
-                  className={`${btnPrimary} w-full py-3.5 px-6 text-lg`}
+                  className={`${btnPrimary} w-full flex-col gap-0! py-2 px-6 text-lg`}
                 >
                   {t('continueGame')}
+                  <span className="text-sm font-medium">
+                    {t(savedGame.difficulty)} · {formatTime(savedGame.timer)}
+                  </span>
                 </motion.button>
               )}
 
@@ -806,10 +837,26 @@ export function SudokuGame() {
                   key={item.level}
                   data-testid={`difficulty-${item.level}`}
                   whileTap={{ scale: 0.98 }}
-                  onClick={() => startNewGame(item.level)}
-                  className={`${btnBase} w-full py-3.5 px-6 text-lg text-white ${item.color}`}
+                  disabled={generating !== null}
+                  onClick={() => requestNewGame(item.level)}
+                  className={`${btnBase} relative w-full py-3.5 px-6 text-lg text-white disabled:cursor-wait disabled:opacity-60 [@media(max-height:480px)]:flex-col [@media(max-height:480px)]:gap-0 [@media(max-height:480px)]:py-2 ${item.color}`}
                 >
                   {item.label}
+                  {generating === item.level ? (
+                    <span className="absolute right-4 [@media(max-height:480px)]:static" role="status" aria-label={t('generating')}>
+                      <LoaderCircle className="h-5 w-5 animate-spin" />
+                    </span>
+                  ) : bestTimes[item.level] !== undefined && (
+                    <span
+                      data-testid={`best-${item.level}`}
+                      title={t('bestTime')}
+                      className="absolute right-4 inline-flex items-center gap-1 text-sm font-medium tabular-nums [@media(max-height:480px)]:static"
+                    >
+                      <Trophy className="h-4 w-4" aria-hidden />
+                      <span className="sr-only">{t('bestTime')}: </span>
+                      {formatTime(bestTimes[item.level]!)}
+                    </span>
+                  )}
                 </motion.button>
               ))}
             </div>
@@ -817,9 +864,13 @@ export function SudokuGame() {
           </div>
         </div>
         {settingsSheet}
+        {confirmDialog}
       </>
     );
   }
+
+  const doneDigits = completedDigits(currentBoard, solution, instantCheck);
+  const selectedDigit = selectedCell ? currentBoard[selectedCell[0]][selectedCell[1]] : null;
 
   return (
     <>
@@ -848,6 +899,7 @@ export function SudokuGame() {
             {!isSolved && !isGameOver && (
               <button
                 type="button"
+                data-testid="pause"
                 onClick={() => {
                   if (isRunning) {
                     pausedByVisibilityRef.current = false;
@@ -885,7 +937,8 @@ export function SudokuGame() {
               </div>
             </div>
 
-            <div className={`px-3 py-2 md:px-4 ${chipSurface}`}>
+            {instantCheck && (
+            <div data-testid="mistakes" className={`px-3 py-2 md:px-4 ${chipSurface}`}>
               <div className="flex items-center gap-2">
                 <XCircle className={`w-5 h-5 ${mistakes >= MAX_MISTAKES ? 'text-red-600' : 'text-red-500'}`} />
                 <span
@@ -895,6 +948,7 @@ export function SudokuGame() {
                 </span>
               </div>
             </div>
+            )}
           </div>
         </div>
 
@@ -910,37 +964,36 @@ export function SudokuGame() {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         onContextMenu={(e) => e.preventDefault()}
-        className={`sudoku-board touch-manipulation mb-3 p-3 sm:mb-6 sm:p-4 md:p-6 lg:mb-0 ${cardSurface}`}
+        className={`sudoku-board relative touch-manipulation mb-3 p-3 sm:mb-6 sm:p-4 md:p-6 lg:mb-0 ${cardSurface}`}
       >
         <div
+          ref={boardRef}
           className="grid grid-cols-9 gap-0 touch-manipulation [-webkit-touch-callout:none]"
           onContextMenu={(e) => e.preventDefault()}
         >
           {currentBoard.map((row, rowIndex) => (
-            row.map((cell, colIndex) => {
-              const status = cellStatuses[rowIndex]?.[colIndex] || 'neutral';
-              const isSelected = selectedCell?.[0] === rowIndex && selectedCell?.[1] === colIndex;
+            row.map((value, colIndex) => {
+              // На паузе доску не показываем совсем, чтобы нельзя было думать без часов.
+              const cell = isPaused ? null : value;
+              const status = isPaused ? 'neutral' : statusAt(rowIndex, colIndex);
+              const isSelected = !isPaused && selectedCell?.[0] === rowIndex && selectedCell?.[1] === colIndex;
               const isAnimating = animatingCells.has(`${rowIndex}-${colIndex}`);
               const isRightBorder = (colIndex + 1) % 3 === 0 && colIndex !== 8;
               const isBottomBorder = (rowIndex + 1) % 3 === 0 && rowIndex !== 8;
               const cellNotes = notes[rowIndex]?.[colIndex] || new Set();
-              const hasNotes = cellNotes.size > 0 && cell === null;
+              const hasNotes = !isPaused && cellNotes.size > 0 && cell === null;
 
-              const showPeek = highlightPeek !== null;
-              const inCross =
-                showPeek &&
-                (rowIndex === highlightPeek.sourceRow || colIndex === highlightPeek.sourceCol);
-              const matchDigit =
-                showPeek && cell !== null && cell === highlightPeek.digit;
+              const showHighlight = highlightOn && !isPaused && selectedCell !== null;
+              const inCross = showHighlight && arePeers([rowIndex, colIndex], selectedCell);
+              const matchDigit = showHighlight && cell !== null && cell === selectedDigit;
 
               let bgColor = 'bg-white dark:bg-slate-900';
               let textColor = 'text-gray-800 dark:text-slate-100';
-              let cursor = 'cursor-pointer';
+              const cursor = isPaused ? 'cursor-default' : 'cursor-pointer';
               
               if (status === 'initial') {
                 bgColor = 'bg-gray-100 dark:bg-slate-700';
                 textColor = 'text-gray-900 font-bold dark:text-slate-50';
-                cursor = 'cursor-default';
               } else if (status === 'wrong' && cell !== null) {
                 // Ошибка важнее подсветки фокуса — иначе синий «selected» перекрывал красный фон.
                 bgColor = isSelected ? 'bg-red-100 dark:bg-red-950/55' : 'bg-red-50 dark:bg-red-950/40';
@@ -948,7 +1001,6 @@ export function SudokuGame() {
               } else if (status === 'correct' && cell !== null) {
                 bgColor = 'bg-green-50 dark:bg-green-950/35';
                 textColor = 'text-green-700 font-semibold dark:text-green-400';
-                cursor = 'cursor-default';
               } else if (isSelected) {
                 bgColor = 'bg-blue-100 dark:bg-sky-900/50';
               }
@@ -977,20 +1029,18 @@ export function SudokuGame() {
                           : 'ring-2 ring-blue-500 ring-inset z-[2] dark:ring-sky-400'
                         : ''
                     }
-                    ${isRightBorder ? 'border-r-2 border-gray-800 dark:border-slate-300' : 'border-r border-gray-300 dark:border-slate-600'}
-                    ${isBottomBorder ? 'border-b-2 border-gray-800 dark:border-slate-300' : 'border-b border-gray-300 dark:border-slate-600'}
-                    ${rowIndex === 0 ? 'border-t-2 border-gray-800 dark:border-slate-300' : ''}
-                    ${colIndex === 0 ? 'border-l-2 border-gray-800 dark:border-slate-300' : ''}
-                    ${colIndex === 8 ? 'border-r-2 border-gray-800 dark:border-slate-300' : ''}
-                    ${rowIndex === 8 ? 'border-b-2 border-gray-800 dark:border-slate-300' : ''}
+                    ${isRightBorder || colIndex === 8 ? 'border-r-2 border-r-gray-800 dark:border-r-slate-300' : 'border-r border-r-gray-300 dark:border-r-slate-600'}
+                    ${isBottomBorder || rowIndex === 8 ? 'border-b-2 border-b-gray-800 dark:border-b-slate-300' : 'border-b border-b-gray-300 dark:border-b-slate-600'}
+                    ${rowIndex === 0 ? 'border-t-2 border-t-gray-800 dark:border-t-slate-300' : ''}
+                    ${colIndex === 0 ? 'border-l-2 border-l-gray-800 dark:border-l-slate-300' : ''}
                   `}
                 >
-                  {showPeek && (inCross || matchDigit) && (
+                  {(inCross || matchDigit) && !isSelected && (
                     <span
                       className={`pointer-events-none absolute inset-0 z-0 ${
                         matchDigit
-                          ? 'bg-amber-400/40 dark:bg-amber-500/25'
-                          : 'bg-sky-400/28 dark:bg-sky-500/18'
+                          ? 'bg-amber-400/40 dark:bg-amber-500/35'
+                          : 'bg-sky-400/15 dark:bg-sky-400/15'
                       }`}
                       aria-hidden
                     />
@@ -1005,7 +1055,7 @@ export function SudokuGame() {
                       {cell}
                     </motion.span>
                   ) : hasNotes ? (
-                    <div className="relative z-[1] grid grid-cols-3 gap-0 w-full h-full select-none text-[7px] sm:text-[8px] md:text-[10px] text-gray-400 dark:text-slate-500 p-0.5">
+                    <div className="sudoku-notes relative z-[1] grid grid-cols-3 gap-0 w-full h-full select-none text-[7px] sm:text-[8px] md:text-[11px] leading-none text-gray-600 dark:text-slate-300 p-0.5">
                       {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
                         <div key={num} className="flex items-center justify-center">
                           {cellNotes.has(num) ? num : ''}
@@ -1018,6 +1068,20 @@ export function SudokuGame() {
             })
           ))}
         </div>
+        {isPaused && (
+          <button
+            type="button"
+            data-testid="pause-overlay"
+            onClick={() => setIsRunning(true)}
+            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl text-slate-800 dark:text-slate-100"
+          >
+            <span className="text-2xl font-bold">{t('pause')}</span>
+            <span className={`${btnPrimary} px-6 py-3`}>
+              <Play className="h-5 w-5" />
+              {t('resume')}
+            </span>
+          </button>
+        )}
       </motion.div>
       </div>
 
@@ -1026,6 +1090,8 @@ export function SudokuGame() {
       <div className={`sudoku-mode mb-4 flex gap-1 p-1 lg:mb-0 lg:w-full ${chipSurface}`}>
         <button
           type="button"
+          disabled={!canPlay}
+          aria-pressed={inputMode === 'normal'}
           onClick={() => setInputMode('normal')}
           className={`touch-manipulation select-none flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors ${
             inputMode === 'normal'
@@ -1038,6 +1104,10 @@ export function SudokuGame() {
         </button>
         <button
           type="button"
+          data-testid="notes-mode"
+          disabled={!canPlay}
+          aria-pressed={inputMode === 'notes'}
+          title={`${t('notesMode')} (N)`}
           onClick={() => setInputMode('notes')}
           className={`touch-manipulation select-none flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors ${
             inputMode === 'notes'
@@ -1064,33 +1134,66 @@ export function SudokuGame() {
               key={num}
               data-testid={`numpad-${num}`}
               whileTap={{ scale: 0.95 }}
+              disabled={!canPlay}
+              data-done={doneDigits.has(num) || undefined}
+              aria-label={doneDigits.has(num) ? `${num}, ${t('digitDone')}` : undefined}
               onClick={() => handleNumberInput(num)}
-              className="sudoku-key touch-manipulation select-none flex h-12 w-12 min-h-12 min-w-12 items-center justify-center rounded-lg border border-transparent text-2xl font-bold text-slate-800 transition-colors hover:border-slate-200 hover:bg-slate-50 active:bg-slate-100 dark:text-slate-100 dark:hover:border-slate-600 dark:hover:bg-slate-700 dark:active:bg-slate-600"
+              className="sudoku-key relative data-done:text-slate-400! dark:data-done:text-slate-500! touch-manipulation select-none flex h-12 w-12 min-h-12 min-w-12 items-center justify-center rounded-lg border border-transparent text-2xl font-bold text-slate-800 transition-colors hover:border-slate-200 hover:bg-slate-50 active:bg-slate-100 dark:text-slate-100 dark:hover:border-slate-600 dark:hover:bg-slate-700 dark:active:bg-slate-600"
             >
               {num}
+              {doneDigits.has(num) && (
+                <Check
+                  className="absolute right-0.5 top-0.5 h-3 w-3 text-emerald-600 dark:text-emerald-400"
+                  strokeWidth={3}
+                  aria-hidden
+                />
+              )}
             </motion.button>
           ))}
         </div>
       </div>
 
       {/* Кнопки управления */}
-      <div className="sudoku-actions flex flex-wrap justify-center gap-3 lg:w-full">
+      <div className="sudoku-actions flex flex-wrap justify-center gap-3 lg:grid lg:w-full lg:grid-cols-2">
+        <motion.button
+          type="button"
+          data-testid="undo"
+          whileTap={{ scale: 0.98 }}
+          onClick={handleUndo}
+          disabled={!canPlay || grid.history.length === 0}
+          title={`${t('undo')} (Ctrl+Z)`}
+          className={`${btnSecondary} px-4 py-3 disabled:cursor-not-allowed disabled:opacity-50`}
+        >
+          <Undo2 className="h-5 w-5 shrink-0 text-slate-600 dark:text-slate-300" />
+          {t('undo')}
+        </motion.button>
+
         <motion.button
           type="button"
           data-testid="hint"
           whileTap={{ scale: 0.98 }}
           onClick={applyHint}
-          className={`${btnPrimary} px-5 py-3`}
+          disabled={!canPlay}
+          className={`${btnPrimary} relative px-4 py-3`}
         >
           <Lightbulb className="h-5 w-5 shrink-0" />
           {t('hint')}
+          {hints > 0 && (
+            <span
+              data-testid="hint-count"
+              className="absolute -right-1.5 -top-1.5 min-w-5 rounded-full bg-amber-400 px-1 text-center text-xs leading-5 text-slate-900"
+            >
+              {hints}
+            </span>
+          )}
         </motion.button>
 
         <motion.button
           type="button"
+          data-testid="reset"
           whileTap={{ scale: 0.98 }}
-          onClick={resetGame}
-          className={`${btnSecondary} px-5 py-3`}
+          onClick={() => setPendingConfirm({ kind: 'reset' })}
+          className={`${btnSecondary} px-4 py-3`}
         >
           <RotateCcw className="h-5 w-5 shrink-0 text-slate-600 dark:text-slate-300" />
           {t('reset')}
@@ -1098,15 +1201,10 @@ export function SudokuGame() {
 
         <motion.button
           type="button"
+          data-testid="menu"
           whileTap={{ scale: 0.98 }}
-          onClick={() => {
-            setHighlightPeek(null);
-            setDifficulty(null);
-            setIsSolved(false);
-            setIsRunning(false);
-            setIsGameOver(false);
-          }}
-          className={`${btnSecondary} px-5 py-3`}
+          onClick={backToMenu}
+          className={`${btnSecondary} px-4 py-3`}
         >
           <Home className="h-5 w-5 shrink-0 text-slate-600 dark:text-slate-300" />
           {t('menu')}
@@ -1134,10 +1232,8 @@ export function SudokuGame() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 dark:bg-black/60"
-            onClick={() => {
-              setHighlightPeek(null);
-              setDifficulty(null);
-            }}
+            data-testid="win-dialog"
+            onClick={backToMenu}
           >
             <motion.div
               initial={{ scale: 0.96, opacity: 0 }}
@@ -1154,16 +1250,39 @@ export function SudokuGame() {
               <p className="mb-6 text-base text-slate-600 dark:text-slate-400">
                 {t('time')}: <span className="font-semibold text-sky-600 dark:text-sky-400">{formatTime(timer)}</span>
                 <br />
-                {t('mistakes')}: <span className="font-semibold text-red-600">{mistakes}</span>
+                {instantCheck && (
+                  <>
+                    {t('mistakes')}: <span className="font-semibold text-red-600">{mistakes}</span>
+                    <br />
+                  </>
+                )}
+                {t('hints')}: <span data-testid="win-hints" className="font-semibold text-amber-600 dark:text-amber-400">{hints}</span>
+                {bestTimes[difficulty] !== undefined && (
+                  <>
+                    <br />
+                    {t('bestTime')}:{' '}
+                    <span data-testid="win-best" className="font-semibold text-sky-600 dark:text-sky-400">
+                      {formatTime(bestTimes[difficulty]!)}
+                    </span>
+                  </>
+                )}
               </p>
+              {(isNewRecord || hints > 0) && (
+                <p
+                  data-testid="win-note"
+                  className={`mb-6 text-sm font-semibold ${
+                    isNewRecord ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {t(isNewRecord ? 'newRecord' : 'noRecordWithHints')}
+                </p>
+              )}
 
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.98 }}
-                onClick={() => {
-                  setHighlightPeek(null);
-                  setDifficulty(null);
-                }}
+                data-testid="play-again"
+                onClick={backToMenu}
                 className={`${btnPrimary} px-8 py-3.5 text-lg`}
               >
                 {t('playAgain')}
@@ -1221,12 +1340,7 @@ export function SudokuGame() {
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.98 }}
-                  onClick={() => {
-                    setHighlightPeek(null);
-                    setDifficulty(null);
-                    setIsGameOver(false);
-                    setIsRunning(false);
-                  }}
+                  onClick={backToMenu}
                   className={`${btnSecondary} flex-1 py-3`}
                 >
                   {t('backToMenu')}
@@ -1237,6 +1351,7 @@ export function SudokuGame() {
         )}
       </AnimatePresence>
     {settingsSheet}
+    {confirmDialog}
     </>
   );
 }

@@ -1,11 +1,13 @@
 // Утилиты для генерации и валидации судоку
 
+import { rateTier, type Tier } from './sudoku-solver';
+
 export type Cell = number | null;
 export type Board = Cell[][];
 export type Difficulty = 'easy' | 'medium' | 'hard';
 
 // Проверяет валидность числа в позиции
-export function isValidMove(board: Board, row: number, col: number, num: number): boolean {
+function isValidMove(board: Board, row: number, col: number, num: number): boolean {
   // Проверка строки
   for (let x = 0; x < 9; x++) {
     if (board[row][x] === num) return false;
@@ -91,80 +93,88 @@ function generateSolvedBoard(): Board {
   return board;
 }
 
-// Подсчитывает количество решений (максимум до 2)
-function countSolutions(board: Board, limit: number = 2): number {
-  const boardCopy = cloneBoard(board);
-  let count = 0;
-  
-  function solve(): boolean {
-    if (count >= limit) return true;
-    
-    const emptyCell = findEmptyCell(boardCopy);
-    if (!emptyCell) {
-      count++;
-      return count >= limit;
-    }
-    
-    const [row, col] = emptyCell;
-    
-    for (let num = 1; num <= 9; num++) {
-      if (isValidMove(boardCopy, row, col, num)) {
-        boardCopy[row][col] = num;
-        
-        if (solve()) return true;
-        
-        boardCopy[row][col] = null;
-      }
-    }
-    
-    return false;
-  }
-  
-  solve();
-  return count;
+/** Приёмы, без которых не решить доску каждого уровня. */
+export const TIER_BY_DIFFICULTY: Record<Difficulty, Tier> = { easy: 1, medium: 2, hard: 3 };
+
+// Больше стольких клеток не убираем: лёгкий уровень остаётся заполненным, остальные — почти до предела.
+const MAX_REMOVED: Record<Difficulty, number> = { easy: 35, medium: 48, hard: 57 };
+
+/** Уровень приёмов, необходимый для решения доски; null — наших приёмов не хватает. */
+export function rateBoard(board: Board): Tier | null {
+  return rateTier(board.flat().map((cell) => cell ?? 0));
 }
 
-// Генерирует игровую доску с удаленными ячейками (гарантированно решаемую)
-export function generatePuzzle(difficulty: Difficulty): { puzzle: Board; solution: Board } {
-  const solution = generateSolvedBoard();
-  const puzzle = cloneBoard(solution);
-  
-  // Определяем количество ячеек для удаления
-  const cellsToRemove = {
-    easy: 35,
-    medium: 45,
-    hard: 55
-  }[difficulty];
-  
-  // Создаем список всех позиций и перемешиваем
-  const positions: [number, number][] = [];
-  for (let row = 0; row < 9; row++) {
-    for (let col = 0; col < 9; col++) {
-      positions.push([row, col]);
-    }
-  }
-  const shuffledPositions = shuffleArray(positions);
-  
+// Убирает клетки, пока доска решается приёмами нужного уровня (а значит, решение единственное).
+function digPuzzle(solution: Board, difficulty: Difficulty): Board | null {
+  const tier = TIER_BY_DIFFICULTY[difficulty];
+  const cells = solution.flat().map((cell) => cell ?? 0);
   let removed = 0;
-  
-  for (const [row, col] of shuffledPositions) {
-    if (removed >= cellsToRemove) break;
-    
-    const backup = puzzle[row][col];
-    puzzle[row][col] = null;
-    
-    // Проверяем, что у судоку все еще одно уникальное решение
-    const solutions = countSolutions(puzzle, 2);
-    
-    if (solutions === 1) {
-      removed++;
-    } else {
-      // Возвращаем значение обратно
-      puzzle[row][col] = backup;
-    }
+
+  for (const index of shuffleArray(cells.map((_, i) => i))) {
+    if (removed >= MAX_REMOVED[difficulty]) break;
+    const backup = cells[index];
+    cells[index] = 0;
+    if (rateTier(cells, tier) === null) cells[index] = backup;
+    else removed++;
   }
-  
-  return { puzzle, solution };
+
+  return rateTier(cells, tier) === tier ? toBoard(cells) : null;
+}
+
+function toBoard(cells: ArrayLike<number>): Board {
+  return Array.from({ length: 9 }, (_, row) =>
+    Array.from({ length: 9 }, (_, col) => cells[row * 9 + col] || null),
+  );
+}
+
+// Пары «доска, решение».
+const FALLBACKS: Record<Difficulty, [string, string]> = {
+  easy: [
+    '900000650000758039532160000069485000050637940840020560407500306306004010185376490',
+    '978243651614758239532169874769485123251637948843921567497512386326894715185376492',
+  ],
+  medium: [
+    '000302000100000050607005002200014000050900008700053409072000600500600200001400780',
+    '845362917129748356637195842296814573453976128718253469972581634584637291361429785',
+  ],
+  hard: [
+    '206000800000400000700090040010306500000000000600870000050040300004010050060003094',
+    '246135879598467123731298645419326587873951462625874931957642318384719256162583794',
+  ],
+};
+
+/**
+ * Готовая доска нужного уровня на случай, если генерация не уложилась во время.
+ * Перестановка цифр, строк и столбцов внутри троек и самих троек сложность не меняет.
+ */
+export function fallbackPuzzle(difficulty: Difficulty): { puzzle: Board; solution: Board } {
+  const digits = shuffleArray([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  const lines = () => shuffleArray([0, 1, 2]).flatMap((band) => shuffleArray([0, 1, 2]).map((i) => band * 3 + i));
+  const rows = lines();
+  const cols = lines();
+  const transform = (source: string): Board =>
+    rows.map((row) => cols.map((col) => {
+      const digit = Number(source[row * 9 + col]);
+      return digit ? digits[digit - 1] : null;
+    }));
+  const [puzzle, solution] = FALLBACKS[difficulty];
+  return { puzzle: transform(puzzle), solution: transform(solution) };
+}
+
+const GENERATION_BUDGET_MS = 1500;
+
+/** Генерирует доску, для которой нужны приёмы выбранного уровня и достаточно их же. */
+export function generatePuzzle(
+  difficulty: Difficulty,
+  budgetMs = GENERATION_BUDGET_MS,
+): { puzzle: Board; solution: Board } {
+  const deadline = Date.now() + budgetMs;
+  while (Date.now() < deadline) {
+    const solution = generateSolvedBoard();
+    const puzzle = digPuzzle(solution, difficulty);
+    if (puzzle) return { puzzle, solution };
+  }
+  return fallbackPuzzle(difficulty);
 }
 
 // Проверяет, решена ли доска полностью и правильно
@@ -175,26 +185,6 @@ export function isBoardSolved(board: Board, solution: Board): boolean {
     }
   }
   return true;
-}
-
-// Проверяет конфликты для текущей ячейки
-export function hasConflict(board: Board, row: number, col: number): boolean {
-  const num = board[row][col];
-  if (num === null) return false;
-  
-  // Временно удаляем число для проверки
-  board[row][col] = null;
-  const valid = isValidMove(board, row, col, num);
-  board[row][col] = num;
-  
-  return !valid;
-}
-
-// Проверяет, правильное ли число в ячейке относительно решения
-export function isCorrectNumber(board: Board, solution: Board, row: number, col: number): boolean {
-  const num = board[row][col];
-  if (num === null) return false;
-  return num === solution[row][col];
 }
 
 // Клонирует доску

@@ -22,10 +22,10 @@ const FOUNDATIONS: PlayingPileRef[] = [0, 1, 2, 3].map(index => ({
 type Source = { from: PlayingPileRef; fromTableauStart?: number };
 
 /**
- * Ход с пользой или карта из колоды. Перекладывание между колонками без пользы не предлагается:
- * каждый такой ход приближает партию к концу, поэтому подсказка не ходит по кругу.
+ * Перенос, который продвигает партию. Перекладывание без пользы и возврат карты из дома
+ * не предлагаются, поэтому подсказка не ходит по кругу.
  */
-export function findFirstPlayingHint(state: PlayingGameState): PlayingHintMove | null {
+function findUsefulMove(state: PlayingGameState): PlayingHintMove | null {
   const { tableau, waste } = state;
 
   const findMove = (sources: Source[], targets: PlayingPileRef[]): PlayingHintMove | null => {
@@ -74,7 +74,25 @@ export function findFirstPlayingHint(state: PlayingGameState): PlayingHintMove |
     findMove(revealing, COLUMNS) ??
     findMove(wasteTop, COLUMNS) ??
     findMove(freeing, COLUMNS) ??
-    findMove(uncovering, COLUMNS) ??
-    (drawFromPlayingDeck(state) ? { type: "draw" } : null)
+    findMove(uncovering, COLUMNS)
   );
+}
+
+/** Даст ли полезный ход хоть одна карта, до которой можно долистать колоду. */
+function drawingHelps(state: PlayingGameState): boolean {
+  let current = state;
+  // Второй переворот означает, что полный круг пройден: при сдаче по три первый круг начат с середины.
+  for (let recycles = 0; recycles < 2; ) {
+    if (current.deck.length === 0) recycles++;
+    const next = drawFromPlayingDeck(current);
+    if (!next) return false;
+    if (findUsefulMove(next)) return true;
+    current = next;
+  }
+  return false;
+}
+
+/** Полезный перенос, иначе колода, если она к нему ведёт, иначе null: полезных ходов нет. */
+export function findFirstPlayingHint(state: PlayingGameState): PlayingHintMove | null {
+  return findUsefulMove(state) ?? (drawingHelps(state) ? { type: "draw" } : null);
 }

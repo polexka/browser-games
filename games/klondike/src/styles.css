@@ -114,6 +114,49 @@ body {
   line-height: 1.2;
 }
 
+/* Ссылка на список игр стоит над названием и не добавляет шапке высоты. */
+.toolbar__heading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.toolbar__hub {
+  margin: -6px 0 -2px;
+  padding: 6px 8px 4px 0;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.toolbar__hub:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.btn--icon {
+  flex-shrink: 0;
+  width: 40px;
+  height: 36px;
+  padding: 0;
+}
+
+/* На телефоне в верхней строке остаются только значки. */
+@media (max-width: 479px) {
+  .btn--rules:not(:last-child) {
+    width: 40px;
+    height: 36px;
+    padding: 0;
+  }
+
+  .btn--rules:not(:last-child) .btn__text {
+    display: none;
+  }
+}
+
 .toolbar__actions {
   display: flex;
   flex-wrap: wrap;
@@ -242,6 +285,30 @@ body {
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
   max-width: min(92vw, 620px);
   text-align: center;
+}
+
+.win-banner--panel {
+  pointer-events: auto;
+  border-radius: 20px;
+  padding: 20px 24px;
+  width: min(88vw, 380px);
+}
+
+.win-banner__message {
+  margin: 0 0 8px;
+}
+
+.win-banner__details {
+  margin: 0 0 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #b8f5c8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .win-rain {
+    display: none;
+  }
 }
 
 @keyframes win-fall {
@@ -1017,6 +1084,173 @@ body {
 
 .game-board--playing .playing-card {
   min-height: var(--card-h);
+}
+
+/* Подсказка: сплошная рамка у карты, пунктирная у места для неё. Рамка внутри, чтобы её не обрезал край поля. */
+.hint-source,
+.hint-target {
+  outline: 3px solid #f5a800;
+  outline-offset: -3px;
+}
+
+.hint-target {
+  outline-style: dashed;
+}
+
+.tableau-column.hint-target {
+  height: var(--card-h);
+  border-radius: var(--radius);
+}
+
+.card--covered {
+  pointer-events: none;
+}
+
+/* В веере видна только левая полоска карты: номинал и масть переезжают туда. */
+.waste-card .card--covered .playing-card__corner--tl {
+  align-self: flex-start;
+}
+
+.waste-card {
+  --fan-step: calc(var(--card-w) * 0.35);
+  position: absolute;
+  inset: 0;
+  left: calc(var(--fan-index) * var(--fan-step));
+  width: 100%;
+}
+
+/* Место под веер занято всегда, чтобы ряд не прыгал. */
+.pile-waste--fan {
+  align-items: flex-start;
+  width: calc(var(--card-w) * 1.7);
+}
+
+.pile-deck:disabled {
+  cursor: default;
+}
+
+/* Карты летят из колонок в дом поверх поля. */
+.game-board--playing .top-row {
+  position: relative;
+  z-index: 1;
+}
+
+/* Колода и сброс к этому времени пусты, кнопка занимает их место. */
+.stock-group {
+  position: relative;
+}
+
+.auto-finish {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: var(--radius);
+  padding: 4px;
+  font-size: 1rem;
+  background: linear-gradient(180deg, #ffe88a 0%, #ffd23f 100%);
+}
+
+.board-message {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  z-index: 2;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(9, 26, 20, 0.95);
+  border: 1px solid rgba(255, 224, 102, 0.6);
+  font-size: 0.88rem;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+}
+
+.board-message:empty {
+  display: none;
+}
+
+/* Окна подтверждения и статистики */
+.dialog-text {
+  margin: 0 0 16px;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.btn--outline {
+  background: transparent;
+  border: 1px solid rgba(26, 46, 34, 0.35);
+  box-shadow: none;
+}
+
+.btn--primary {
+  background: #225b39;
+  color: #fff;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.stats__item {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(34, 91, 57, 0.09);
+}
+
+.stats dt {
+  font-size: 0.8rem;
+  color: #3d5c48;
+}
+
+.stats dd {
+  margin: 2px 0 0;
+  font-size: 1.3rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.draw-mode {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.draw-mode legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-weight: 700;
+}
+
+.draw-mode__option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  cursor: pointer;
+}
+
+.draw-mode__option input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #225b39;
+}
+
+.draw-mode__note {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  color: #3d5c48;
 }
 
 /* Семь колонок всегда помещаются в ширину экрана. */

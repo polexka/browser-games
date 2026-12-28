@@ -5,16 +5,21 @@ import { clonePlayingState } from "./klondike";
 import type { PlayingCard } from "../entities/PlayingCard";
 import { FOUNDATION_SUITS } from "../entities/PlayingCard";
 
-/** Сессия в приложении: слова или классические карты. */
+/**
+ * Сессия в приложении: слова или классические карты.
+ * meta (ходы и время) разбирает features/playingSession: в старых сохранениях её нет.
+ */
 export type RootSession =
   | { kind: "words"; state: GameState }
-  | { kind: "playing"; state: PlayingGameState };
+  | { kind: "playing"; state: PlayingGameState; meta?: unknown };
+
+export type WordsSession = Extract<RootSession, { kind: "words" }>;
 
 export function cloneRootSession(s: RootSession): RootSession {
   if (s.kind === "words") {
     return { kind: "words", state: cloneGameState(s.state) };
   }
-  return { kind: "playing", state: clonePlayingState(s.state) };
+  return { ...s, state: clonePlayingState(s.state) };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

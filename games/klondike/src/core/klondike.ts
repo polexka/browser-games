@@ -5,11 +5,16 @@
 import type { PlayingCard } from "../entities/PlayingCard";
 import { FOUNDATION_SUITS, playingColor } from "../entities/PlayingCard";
 
+/** Сколько карт открывает одно нажатие на колоду. */
+export type DrawCount = 1 | 3;
+
 export type PlayingGameState = {
   tableau: PlayingCard[][];
   deck: PlayingCard[];
   waste: PlayingCard[];
   foundations: PlayingCard[][];
+  /** Режим сдачи этой партии; в старых сохранениях поля нет, это сдача по одной. */
+  drawCount?: DrawCount;
 };
 
 export type PlayingPileRef =
@@ -67,10 +72,11 @@ export function clonePlayingState(s: PlayingGameState): PlayingGameState {
     deck: s.deck.map(clonePc),
     waste: s.waste.map(clonePc),
     foundations: s.foundations.map(f => f.map(clonePc)),
+    drawCount: s.drawCount ?? 1,
   };
 }
 
-export function initKlondike(): PlayingGameState {
+export function initKlondike(drawCount: DrawCount = 1): PlayingGameState {
   const deck = shuffleDeck(buildDeck());
   const { tableau, restDeck } = dealPlaying(deck);
   return {
@@ -82,6 +88,7 @@ export function initKlondike(): PlayingGameState {
     }),
     waste: [],
     foundations: [[], [], [], []],
+    drawCount,
   };
 }
 
@@ -131,9 +138,11 @@ export function drawFromPlayingDeck(state: PlayingGameState): PlayingGameState |
     next.waste = [];
     return next;
   }
-  const c = next.deck.pop()!;
-  c.isOpen = true;
-  next.waste.push(c);
+  for (let i = 0; i < (next.drawCount ?? 1) && next.deck.length > 0; i++) {
+    const c = next.deck.pop()!;
+    c.isOpen = true;
+    next.waste.push(c);
+  }
   return next;
 }
 
@@ -150,7 +159,10 @@ export function movePlayingStack(
     if (next.waste.length === 0) return null;
     moving = [next.waste.pop()!];
   } else if (from.kind === "foundation") {
-    return null;
+    // Верхнюю карту дома можно вернуть, но только в колонку.
+    const pile = next.foundations[from.index];
+    if (to.kind !== "tableau" || pile.length === 0) return null;
+    moving = [pile.pop()!];
   } else {
     const col = next.tableau[from.column];
     const start = fromStart ?? col.length - 1;
@@ -190,5 +202,57 @@ export function checkPlayingWin(state: PlayingGameState): boolean {
     state.waste.length === 0 &&
     state.tableau.every(c => c.length === 0) &&
     state.foundations.every(f => f.length === 13)
+  );
+}
+
+/** Дом, который примет верхнюю карту сброса или колонки, или null. */
+export function findFoundationFor(
+  state: PlayingGameState,
+  from: PlayingPileRef
+): PlayingPileRef | null {
+  if (from.kind === "foundation") return null;
+  const card = (from.kind === "waste" ? state.waste : state.tableau[from.column]).at(-1);
+  if (!card) return null;
+  const index = FOUNDATION_SUITS.indexOf(card.suit);
+  return canPlaceFoundation(index, state.foundations[index], card)
+    ? { kind: "foundation", index }
+    : null;
+}
+
+/**
+ * Колода и сброс пусты, все карты открыты: дальше партия собирается сама.
+ * Каждая колонка тогда целиком идёт по убыванию, и младшая из оставшихся карт всегда лежит сверху.
+ */
+export function canAutoFinish(state: PlayingGameState): boolean {
+  return (
+    state.deck.length === 0 &&
+    state.waste.length === 0 &&
+    state.tableau.some(col => col.length > 0) &&
+    state.tableau.every(col => col.every(card => card.isOpen))
+  );
+}
+
+/** Следующая карта автосбора: младшая из тех, что уже можно положить в дом. */
+export function findAutoFinishMove(
+  state: PlayingGameState
+): { from: PlayingPileRef; to: PlayingPileRef; card: PlayingCard } | null {
+  let best: { from: PlayingPileRef; to: PlayingPileRef; card: PlayingCard } | null = null;
+  state.tableau.forEach((col, column) => {
+    const from: PlayingPileRef = { kind: "tableau", column };
+    const to = findFoundationFor(state, from);
+    const card = col.at(-1);
+    if (to && card && (!best || card.rank < best.card.rank)) best = { from, to, card };
+  });
+  return best;
+}
+
+/** Нетронутая раздача: ни одного хода ещё не было. */
+export function isFreshDeal(state: PlayingGameState): boolean {
+  return (
+    state.waste.length === 0 &&
+    state.deck.length === 24 &&
+    state.tableau.every(
+      (col, i) => col.length === i + 1 && col.every((card, row) => card.isOpen === (row === i))
+    )
   );
 }

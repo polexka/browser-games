@@ -51,6 +51,7 @@ export const PlayingCardView: React.FC<Props> = ({
       <div
         className={`card card-back playing-card-back ${className}`}
         style={baseStyle}
+        data-card={card.id}
         onPointerDown={onPointerDown}
       />
     );
@@ -63,6 +64,7 @@ export const PlayingCardView: React.FC<Props> = ({
         tabIndex={0}
         className={`card playing-card playing-card--peek ${col} ${className}`}
         style={baseStyle}
+        data-card={card.id}
         onPointerDown={onPointerDown}
       >
         <div className="playing-card__peek-row">
@@ -79,6 +81,7 @@ export const PlayingCardView: React.FC<Props> = ({
       tabIndex={0}
       className={`card playing-card playing-card--full ${col} ${className}`}
       style={baseStyle}
+      data-card={card.id}
       onPointerDown={onPointerDown}
     >
       <div className="playing-card__corner playing-card__corner--tl">

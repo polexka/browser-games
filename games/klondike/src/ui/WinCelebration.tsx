@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 type Props = {
   open: boolean;
   kind: "words" | "playing";
   message: string;
+  /** Ходы и время под сообщением. */
+  details?: string;
+  onNewGame?: () => void;
 };
 
 type Particle = {
@@ -37,7 +41,14 @@ function buildParticles(kind: Props["kind"]): Particle[] {
   }));
 }
 
-export const WinCelebration: React.FC<Props> = ({ open, kind, message }) => {
+export const WinCelebration: React.FC<Props> = ({
+  open,
+  kind,
+  message,
+  details,
+  onNewGame,
+}) => {
+  const { t } = useTranslation();
   const [particles, setParticles] = useState<Particle[]>([]);
 
   useEffect(() => {
@@ -51,8 +62,8 @@ export const WinCelebration: React.FC<Props> = ({ open, kind, message }) => {
   if (!open) return null;
 
   return (
-    <div className="win-overlay" aria-hidden>
-      <div className="win-rain">
+    <div className="win-overlay">
+      <div className="win-rain" aria-hidden>
         {particles.map(p => (
           <span
             key={p.id}
@@ -71,7 +82,19 @@ export const WinCelebration: React.FC<Props> = ({ open, kind, message }) => {
           </span>
         ))}
       </div>
-      <div className="win-banner">{message}</div>
+      {onNewGame ? (
+        <div className="win-banner win-banner--panel" role="dialog" aria-label={message}>
+          <p className="win-banner__message">{message}</p>
+          {details ? <p className="win-banner__details">{details}</p> : null}
+          <button type="button" className="btn" onClick={onNewGame} autoFocus>
+            {t("controls.new_game")}
+          </button>
+        </div>
+      ) : (
+        <div className="win-banner" role="status">
+          {message}
+        </div>
+      )}
     </div>
   );
 };

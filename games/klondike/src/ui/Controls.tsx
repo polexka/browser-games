@@ -1,5 +1,5 @@
 import React from "react";
-import { IconBook, IconHint, IconRestart, IconUndo } from "./icons";
+import { IconBook, IconHint, IconRestart, IconStats, IconUndo } from "./icons";
 import { useTranslation } from "react-i18next";
 import { setPreferredLang } from "../i18n";
 
@@ -9,7 +9,13 @@ type Props = {
   onUndo: () => void;
   onHint: () => void;
   onOpenRules: () => void;
+  /** Есть только у Клондайка: статистика и режим сдачи. */
+  onOpenStats?: () => void;
+  /** Ссылка на список игр. */
+  hubHref?: string;
   onDevAutoWin?: () => void;
+  /** Идёт автосбор: действия с партией недоступны. */
+  busy?: boolean;
   undoDisabled?: boolean;
   won?: boolean;
 };
@@ -20,7 +26,10 @@ export const Controls: React.FC<Props> = ({
   onUndo,
   onHint,
   onOpenRules,
+  onOpenStats,
+  hubHref,
   onDevAutoWin,
+  busy = false,
   undoDisabled,
   won,
 }) => {
@@ -34,7 +43,14 @@ export const Controls: React.FC<Props> = ({
   return (
     <header className="toolbar">
       <div className="toolbar__top">
-        <h1 className="toolbar__title">{screenTitle}</h1>
+        <div className="toolbar__heading">
+          {hubHref ? (
+            <a className="toolbar__hub" href={hubHref}>
+              ← {t("controls.all_games")}
+            </a>
+          ) : null}
+          <h1 className="toolbar__title">{screenTitle}</h1>
+        </div>
         <div className="toolbar__top-actions">
           <div className="lang-switch" role="group" aria-label={t("controls.language_switch")}>
             <button
@@ -66,6 +82,17 @@ export const Controls: React.FC<Props> = ({
             <IconBook className="btn__glyph" />
             <span className="btn__text">{t("controls.rules")}</span>
           </button>
+          {onOpenStats ? (
+            <button
+              type="button"
+              className="btn btn--icon"
+              onClick={onOpenStats}
+              aria-label={t("controls.stats")}
+              title={t("controls.stats")}
+            >
+              <IconStats className="btn__glyph" />
+            </button>
+          ) : null}
         </div>
       </div>
       <div className="toolbar__actions">
@@ -73,6 +100,7 @@ export const Controls: React.FC<Props> = ({
           type="button"
           className="btn btn--with-icon"
           onClick={onRestart}
+          disabled={busy}
           aria-label={t("controls.new_game")}
         >
           <IconRestart className="btn__glyph" />
@@ -82,7 +110,7 @@ export const Controls: React.FC<Props> = ({
           type="button"
           className="btn btn--with-icon"
           onClick={onUndo}
-          disabled={undoDisabled}
+          disabled={undoDisabled || busy}
           aria-label={t("controls.undo")}
         >
           <IconUndo className="btn__glyph" />
@@ -92,7 +120,7 @@ export const Controls: React.FC<Props> = ({
           type="button"
           className="btn btn--with-icon"
           onClick={onHint}
-          disabled={won}
+          disabled={won || busy}
           aria-label={t("controls.hint")}
         >
           <IconHint className="btn__glyph" />

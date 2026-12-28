@@ -14,12 +14,16 @@
     "language_switch": "Language",
     "language_ru": "Russian",
     "language_en": "English",
-    "dev_auto_win": "Dev: auto win"
+    "dev_auto_win": "Dev: auto win",
+    "all_games": "All games",
+    "stats": "Statistics and settings"
   },
   "win": {
     "words_category_aces": "Victory! All categories are completed and cleared from the board.",
     "words_default": "Victory! All words are on foundations.",
-    "klondike": "Victory! All suits are built up to kings."
+    "klondike": "Victory! All suits are built up to kings.",
+    "moves": "Moves: {{value}}",
+    "time": "Time: {{value}}"
   },
   "board": {
     "top_row": "Deck and foundation",
@@ -32,7 +36,10 @@
       "waste_anchor": "Waste anchor category"
     },
     "klondike": {
-      "foundation_by_suit": "Foundation by suits"
+      "foundation_by_suit": "Foundation by suits",
+      "no_hint": "No useful move found. Try moving part of a stack, taking a card back from a foundation, or undoing.",
+      "auto_finish": "Finish",
+      "auto_finish_label": "Move the remaining cards automatically"
     }
   },
   "card": {
@@ -82,10 +89,10 @@
       },
       "field": {
         "title": "Board",
-        "stock": "Deck: click to draw into waste; when deck is empty, waste cycles back.",
+        "stock": "Deck: click to draw one or three cards into waste (choose the mode in settings); when deck is empty, waste cycles back.",
         "waste": "Waste: only the top card can be moved.",
         "tableau": "7 columns: descending ranks with alternating colors.",
-        "foundation": "4 suit foundations: each starts with ace and ends with king."
+        "foundation": "4 suit foundations: each starts with ace and ends with king. The top card can be moved back to a column."
       },
       "empty_column": {
         "title": "Empty Column",
@@ -95,9 +102,32 @@
         "title": "Controls",
         "drag": "Drag cards with mouse or touch and drop on a valid column or foundation.",
         "undo": "Undo reverts one move.",
-        "hint": "Hint makes a useful move for you, or draws a card if there is none.",
-        "restart": "Restart starts a new deal."
+        "hint": "Hint highlights a card and where to put it, or the deck. You make the move yourself.",
+        "restart": "Restart starts a new deal. Abandoning a game in progress counts as a loss.",
+        "double_tap": "Double click or double tap sends the top card of waste or a column to its foundation.",
+        "auto_finish": "When deck and waste are empty and all cards are face up, the Finish button completes the game for you."
       }
     }
+  },
+  "confirm": {
+    "title": "Start over?",
+    "text": "The current game will be lost and counted as a loss.",
+    "yes": "New game",
+    "no": "Keep playing"
+  },
+  "stats": {
+    "title": "Statistics",
+    "games": "Games",
+    "wins": "Wins",
+    "streak": "Win streak",
+    "best_time": "Best time",
+    "none": "—"
+  },
+  "settings": {
+    "draw": "Draw from the deck",
+    "draw_1": "One card",
+    "draw_3": "Three cards",
+    "draw_note": "Applies from the next deal.",
+    "draw_pending": "This game keeps its mode; the new one starts with the next deal."
   }
 }
